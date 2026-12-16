@@ -33,9 +33,10 @@ App.views.home = {
   title: 'Beranda',
   render() {
     const c = A.ctx();
-    const name = esc(App.cfg.store || 'EIGER Banjar');
+    const name = esc(App.storeName());
+    const credit = `<div class="credit-bar"><span><b>${name}</b> · Site ${esc(App.cfg.site || '-')}${App.cfg.branch ? ' · ' + esc(App.cfg.branch) + ' · ' + esc(App.cfg.reg || '') : ''}</span><b>Website ini dibuat oleh Muhammad Naufal Adib</b></div>`;
     if (!c) {
-      return `<div class="stack">
+      return `<div class="stack">${credit}
         <div class="card" style="background:var(--brand);color:#fff;border-color:transparent"><div style="font-size:12px;letter-spacing:.14em;opacity:.75;font-weight:700">SELAMAT DATANG</div>
         <h2 style="font-size:28px;line-height:1.15;margin:6px 0 8px">${name}</h2>
         <p style="opacity:.85;max-width:560px">Satu tempat untuk membaca performa RA, penjualan, stok, display, dan blind counting. Semua dihitung otomatis dari file export sistem Anda.</p></div>
@@ -52,7 +53,7 @@ App.views.home = {
     const lastD = A.lastDay();
     const kp = (l, v, s) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s || ''}</div></div>`;
     const tgl = pace ? pace.target / r.total : 0;
-    return `<div class="stack">
+    return `<div class="stack">${credit}
       <div class="row sp"><div><div class="mut sm-t">Data terakhir: ${fdl(lastD)}</div></div><div class="row">${periodBar()}<button class="btn sm" data-act="pick">${ic('upload')} Unggah</button></div></div>
       <div class="grid g21">
         <div class="card kpi hero"><div class="l">Sales (Gross) · ${esc(r.label)}</div>
@@ -140,7 +141,7 @@ App.acts.resetReport = () => { const d = App.vs.report.day; App.vs.report = { da
 App.buildReport = function (day) {
   const month = day.slice(0, 7), from = month + '-01';
   const D = A.sum(A.lines(day, day)), M = A.lines(from, day), MS = A.sum(M), tg = A.target(month);
-  const st = (App.cfg.store || 'EIGER Banjar').toUpperCase();
+  const st = App.storeName();
   const el = diffDays(from, day) + 1, tot = dim(month), rem = tot - el;
   const o = [];
   o.push(`*LAPORAN HARIAN ${st}*`, fdl(day), '');

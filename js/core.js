@@ -94,7 +94,7 @@ const IDB = {
 };
 
 const DEF_CFG = {
-  store: 'EIGER Banjar', storeFull: 'Eiger Store Letjen Suwarto Banjar', site: '', head: 'MUHAMMAD NAUFAL ADIB',
+  store: '', storeFull: '', site: '', head: '',
   mgr: '', witness: '', wa: '', formNo: 'REG-FRM-35', formRev: '0',
   excl: 'PAPER BAG, PACKING WAB', dispExcl: 'VOUCHER, ECO FRIENDLY SHOPPING BAG, DRAWSTRING BAG, DRAWSTING BAG', dispTarget: 95, coverDays: 14, theme: 'auto', umk: 0
 };
@@ -116,11 +116,50 @@ App.load = function () {
   App.data.meta = DB.get('meta', { files: [] });
   const p = DB.get('period', null);
   if (p) App.period = p;
+  if (App.cfg.site && !App.cfg.branch) {
+    const s = siteInfo(App.cfg.site);
+    if (s) Object.assign(App.cfg, { branch: s.branch, reg: s.reg, prov: s.prov, store: App.cfg.store || s.short, storeFull: App.cfg.storeFull || s.full });
+  }
 };
 App.loadAsync = async function () {
   const v = await IDB.get('imgs');
   if (v && (v._v === 2 || Object.keys(v).length)) { App.data.imgs = v; App.render(); }
 };
+/* ---------- master kode site ---------- */
+const SITE_SHORT = { '2192': 'EIGER BANJAR' };
+function siteInfo(code) {
+  code = String(code || '').trim();
+  const s = (typeof SITES !== 'undefined') && SITES[code];
+  if (!s) return null;
+  const raw = s[0];
+  const rest = raw.replace(/^(ST\.?|SH|BAZ)\s+EG\s+/i, '').replace(/^EIGER STORE\s+/i, '').trim();
+  const isStore = /^ST\.?\s+EG\s+|^EIGER STORE/i.test(raw);
+  const isSis = /^SH\s+EG\s+/i.test(raw);
+  return {
+    code, raw, prov: s[1], branch: s[2], reg: s[3],
+    short: SITE_SHORT[code] || ('EIGER ' + rest),
+    full: isStore ? 'EIGER STORE ' + rest : isSis ? 'EIGER SHOP IN SHOP ' + rest : raw
+  };
+}
+function siteSearch(q, lim = 8) {
+  q = String(q || '').trim().toLowerCase();
+  if (!q || typeof SITES === 'undefined') return [];
+  const out = [];
+  for (const k in SITES) {
+    const s = SITES[k];
+    if (k.startsWith(q) || (q.length >= 3 && (s[0] + ' ' + s[1] + ' ' + s[2]).toLowerCase().includes(q))) out.push(k);
+    if (out.length >= lim) break;
+  }
+  return out;
+}
+App.applySite = function (code) {
+  const s = siteInfo(code);
+  if (!s) return false;
+  Object.assign(App.cfg, { site: s.code, store: s.short, storeFull: s.full, branch: s.branch, reg: s.reg, prov: s.prov });
+  App.saveCfg();
+  return true;
+};
+App.storeName = () => (App.cfg.store || 'EIGER BANJAR').toUpperCase();
 App.save = function (k) { DB.set(k, App.data[k]); };
 App.saveCfg = function () { DB.set('cfg', App.cfg); };
 

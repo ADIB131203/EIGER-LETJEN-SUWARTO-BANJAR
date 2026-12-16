@@ -1,6 +1,6 @@
 {
-  "name": "EIGER BANJAR",
-  "short_name": "EIGER BANJAR",
+  "name": "Store Head Kit EIGER",
+  "short_name": "Store Head EIGER",
   "description": "Pusat kerja Store Head: performa RA, penjualan, stok, blind counting, display.",
   "start_url": "./index.html",
   "scope": "./",

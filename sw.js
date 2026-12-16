@@ -1,7 +1,7 @@
 /* Service worker: cache aset statis agar aplikasi bisa dibuka tanpa internet. */
-const VER = 'ebj-v3';
+const VER = 'ebj-v4';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'css/app.css', 'icons/icon.svg',
-  'js/vendor/xlsx.full.min.js', 'js/core.js', 'js/parsers.js', 'js/analytics.js',
+  'js/vendor/xlsx.full.min.js', 'js/sites.js', 'js/core.js', 'js/parsers.js', 'js/analytics.js',
   'js/v-home.js', 'js/v-ra.js', 'js/v-sales.js', 'js/v-stock.js', 'js/v-bc.js', 'js/v-promo.js', 'js/v-shift.js', 'js/v-tools.js', 'js/app.js'];
 
 self.addEventListener('install', e => {

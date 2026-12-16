@@ -99,7 +99,7 @@ App.views.settings = {
     const sd = A.days(), kb = Math.round(DB.size() / 1024);
     const inv = App.data.inv, bcs = Object.keys(App.data.bc), icnt = imgCount();
     return `<div class="stack">
-      <div class="card"><h3>Profil toko</h3><div class="fgrid">${f('store', 'Nama toko (singkat)', 'EIGER Banjar')}${f('storeFull', 'Nama toko lengkap (untuk BA)', 'Eiger Store Letjen Suwarto Banjar')}${f('site', 'Kode site', '2192')}${f('wa', 'Nomor WA toko (untuk Story WA)', '0812-xxxx-xxxx')}${f('head', 'Nama Store Head', 'MUHAMMAD NAUFAL ADIB')}${f('mgr', 'Head of Branch (untuk BA)', 'Nama lengkap')}${f('formNo', 'Nomor formulir BA', 'REG-FRM-35')}${f('formRev', 'Revisi formulir BA', '0')}</div>${c.loc ? `<div class="mut sm-t" style="margin-top:10px">Lokasi terbaca dari DSR: ${esc(c.loc)}</div>` : ''}</div>
+      <div class="card"><h3>Profil toko</h3><div class="note" style="margin-bottom:12px">Ganti <b>Kode site</b> untuk memakai aplikasi di toko lain — nama toko, branch, dan regional otomatis terisi dari master ${typeof SITES !== 'undefined' ? fmt(Object.keys(SITES).length) : ''} site EIGER.${c.branch ? ` Saat ini: <b>${esc(c.site)}</b> · ${esc(c.branch)} · ${esc(c.reg || '')} · ${esc(c.prov || '')}` : ''} <button class="btn sec sm" style="margin-left:6px" data-act="siteReset">Ganti toko</button></div><div class="fgrid">${f('site', 'Kode site', '2192', 'inputmode="numeric"')}${f('store', 'Nama toko (singkat)', 'EIGER BANJAR')}${f('storeFull', 'Nama toko lengkap (untuk BA)', 'EIGER STORE LETJEN SUWARTO BANJAR')}${f('wa', 'Nomor WA toko (untuk Story WA)', '0812-xxxx-xxxx')}${f('head', 'Nama Store Head', 'Nama lengkap')}${f('mgr', 'Head of Branch (untuk BA)', 'Nama lengkap')}${f('formNo', 'Nomor formulir BA', 'REG-FRM-35')}${f('formRev', 'Revisi formulir BA', '0')}</div>${c.loc ? `<div class="mut sm-t" style="margin-top:10px">Lokasi terbaca dari DSR: ${esc(c.loc)}</div>` : ''}</div>
       <div class="card"><h3>Aturan hitung</h3><div class="note" style="margin-bottom:12px">Aturan baku aktif: <b>Sales = Gross Amount</b> (penjualan voucher tidak dimasukkan) · <b>Transaksi = Invoice No unik</b> · <b>UPT</b> tidak menghitung Paper Bag &amp; daftar di bawah · <b>Endless Aisle</b> (online) memiliki KPI tersendiri.</div><div class="fgrid">${f('excl', 'Item tidak dihitung ke UPT (pisahkan koma)', 'PAPER BAG, PACKING WAB')}${f('dispExcl', 'Item dikecualikan dari Kepatuhan Display (pisahkan koma)', 'VOUCHER, ECO FRIENDLY SHOPPING BAG, DRAWSTRING BAG')}
         <div><label class="f" for="cf_dispTarget">Target kepatuhan display (%)</label><input id="cf_dispTarget" class="in" type="number" min="1" max="100" value="${c.dispTarget}" data-chg="cfg" data-k="dispTarget"></div>
         <div><label class="f" for="cf_coverDays">Kebutuhan display (hari penjualan)</label><input id="cf_coverDays" class="in" type="number" min="1" max="60" value="${c.coverDays}" data-chg="cfg" data-k="coverDays"></div>
@@ -117,13 +117,20 @@ App.views.settings = {
         <div class="row" style="margin-top:10px"><button class="btn" data-act="backup">${ic('down')} Unduh cadangan</button><button class="btn sec" data-act="restorePick">${ic('upload')} Pulihkan dari cadangan</button><input type="file" id="restoreFile" accept=".json" hidden></div></div>
       <div class="card"><h3>Gunakan untuk toko / cabang lain</h3><p class="mut sm-t">Website ini dirancang agar bisa langsung dipakai oleh toko EIGER cabang mana pun tanpa mengubah kode. Cukup bagikan link website ini ke Store Head cabang lain — masing-masing perangkat menyimpan datanya secara terpisah, lalu tinggal ubah <b>Nama toko</b>, <b>Kode site</b>, dan <b>Nama Store Head</b> di atas.</p>
         <div class="row" style="margin-top:10px"><button class="btn sec sm" data-act="copyAppUrl">${ic('copy')} Salin link aplikasi</button></div></div>
-      <div class="card"><h3>Tentang</h3><p><b>EIGER BANJAR</b>: pusat kerja Store Head.</p><p class="mut sm-t">Website ini dibuat oleh Muhammad Naufal Adib.</p><p class="mut sm-t" style="margin-top:6px">Semua file diolah langsung di perangkat Anda. Tidak ada data yang dikirim ke server.</p></div></div>`;
+      <div class="card"><h3>Tentang</h3><p><b>${esc(App.storeName())}</b>: pusat kerja Store Head.</p><p class="mut sm-t">Website ini dibuat oleh Muhammad Naufal Adib.</p><p class="mut sm-t" style="margin-top:6px">Semua file diolah langsung di perangkat Anda. Tidak ada data yang dikirim ke server.</p></div></div>`;
   }
 };
 App.acts.cfg = el => {
   const k = el.dataset.k; let v = el.value;
   if (['dispTarget', 'coverDays'].includes(k)) v = Math.max(1, N(v)) || DEF_CFG[k];
   if (k === 'umk') v = intIn(v);
+  if (k === 'site') {
+    v = String(v).trim();
+    if (v && v !== App.cfg.site) {
+      if (!siteInfo(v)) { toast('Kode site ' + v + ' tidak ada di master toko'); App.render(); return; }
+      App.applySite(v); App.render(); toast('Toko diganti: ' + App.cfg.store); return;
+    }
+  }
   App.cfg[k] = v; App.saveCfg(); if (k === 'theme') App.theme(); App.render(); toast('Tersimpan');
 };
 App.acts.delData = el => {
@@ -136,6 +143,7 @@ App.acts.delData = el => {
   if (k === 'inv') DB.del('inv'); else if (k !== 'imgs') App.save(k);
   App.render(); toast('Data dihapus');
 };
+App.acts.siteReset = () => { App.cfg.site = ''; App.saveCfg(); App._siteQ = ''; location.hash = '#/home'; App.render(); };
 App.acts.copyAppUrl = () => copyText(location.href.split('#')[0]);
 App.acts.backup = () => {
   const o = { app: 'EIGER BANJAR', v: 1, at: new Date().toISOString(), data: {} };

@@ -190,7 +190,10 @@ P.dsr = function (rows, fname) {
   if (loc) {
     App.cfg.loc = loc;
     const m = loc.match(/^(\d{3,5})\s*-/);
-    if (m && !App.cfg.site) App.cfg.site = m[1];
+    if (m) {
+      if (!App.cfg.site || !App.cfg.store) App.applySite(m[1]) || (App.cfg.site = m[1]);
+      else if (App.cfg.site !== m[1]) setTimeout(() => toast(`Perhatian: DSR ini milik site ${m[1]}, sedangkan profil toko ini site ${App.cfg.site}.`), 1200);
+    }
     App.saveCfg();
   }
   App.save('sales'); App.save('names'); App.save('cat');

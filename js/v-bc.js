@@ -79,7 +79,7 @@ App.views.blind = {
       <div class="card"><h3>Pengaturan Berita Acara (${esc(App.cfg.formNo || 'REG-FRM-35')})</h3><div class="fgrid">
         <div><label class="f" for="baKind">Perihal berita acara</label><select id="baKind" class="in" data-chg="baKind"><option value="akhir" ${ba.kind === 'akhir' ? 'selected' : ''}>☑ Penyelesaian selisih stock (akhir periode)</option><option value="berjalan" ${ba.kind === 'berjalan' ? 'selected' : ''}>☑ Selisih stock di bulan berjalan</option></select></div>
         <div><label class="f" for="baDate">Tanggal BA</label><input id="baDate" type="date" class="in" value="${ba.date}" data-chg="baDate"></div></div>
-        <div class="mut sm-t" style="margin-top:8px">Toko di BA: <b>${esc(App.cfg.storeFull || App.cfg.store || 'Eiger Store Letjen Suwarto Banjar')}</b> · Store Head: <b>${esc(App.cfg.head || 'Belum diisi')}</b> · <a href="#/settings">Ubah di Pengaturan</a></div></div>
+        <div class="mut sm-t" style="margin-top:8px">Toko di BA: <b>${esc(App.cfg.storeFull || App.cfg.store || 'Toko EIGER')}</b> · Store Head: <b>${esc(App.cfg.head || 'Belum diisi')}</b> · <a href="#/settings">Ubah di Pengaturan</a></div></div>
       ${tabsHtml([['minus', `Minus (${a.minus.length})`], ['plus', `Plus (${a.plus.length})`], ['kat', 'Per kategori']], vs.tab, 'bcTab')}
       <div class="card">${vs.tab === 'kat' ? `<h3>Akurasi per kategori</h3><div class="tbl-w"><table><thead><tr><th>Kategori</th><th class="r">Baris</th><th class="r">Selisih</th><th class="r">Akurasi</th><th class="r">Nilai selisih</th></tr></thead><tbody>${kat.map(k => `<tr><td>${esc(k.n)}</td><td class="r">${k.lines}</td><td class="r">${k.mism}</td><td class="r"><span class="chip ${k.mism === 0 ? 'ok' : (1 - k.mism / k.lines) >= .95 ? 'warn' : 'bad'}">${pc((1 - k.mism / k.lines) * 100, 0)}</span></td><td class="r">${k.diff ? rp(k.diff) : '-'}</td></tr>`).join('')}</tbody></table></div>` : table(lst)}</div></div>`;
   }
@@ -100,7 +100,7 @@ App.acts.baDate = el => { App.vs.bc.ba.date = el.value; };
 App.acts.bcExcel = () => {
   const vs = App.vs.bc, p = App.data.bc[vs.period], a = bcAnalyze(p), ba = vs.ba || {}, c = App.cfg;
   const pr = bcPeriodRange(p);
-  const storeName = c.storeFull || c.store || 'Eiger Store Letjen Suwarto Banjar';
+  const storeName = c.storeFull || c.store || 'Toko EIGER';
   const dt = ba.date || ymd(new Date()), dObj = pd(dt);
   const dateShort = `${dObj.getDate()} ${BLS[dObj.getMonth()]} ${dObj.getFullYear()}`;
   const isAkhir = (ba.kind || 'akhir') === 'akhir';
@@ -265,7 +265,7 @@ App.acts.bcExcel = () => {
 App.acts.bcPrint = () => {
   const vs = App.vs.bc, p = App.data.bc[vs.period], a = bcAnalyze(p), ba = vs.ba || {}, c = App.cfg;
   const pr = bcPeriodRange(p);
-  const storeName = c.storeFull || c.store || 'Eiger Store Letjen Suwarto Banjar';
+  const storeName = c.storeFull || c.store || 'Toko EIGER';
   const dt = ba.date || ymd(new Date()), dObj = pd(dt);
   const dateShort = `${dObj.getDate()} ${BLS[dObj.getMonth()]} ${dObj.getFullYear()}`;
   const isAkhir = (ba.kind || 'akhir') === 'akhir';

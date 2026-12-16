@@ -68,7 +68,7 @@ function shiftVs() {
 Shift.waText = function (mon) {
   const days = Shift.weekDays(mon), wk = Shift.getWeek(mon), staff = Shift.ensureStaff();
   const o = [];
-  o.push(`*JADWAL SHIFT ${(App.cfg.store || 'EIGER BANJAR').toUpperCase()}*`);
+  o.push(`*JADWAL SHIFT ${App.storeName()}*`);
   o.push(`Periode: ${fd(days[0])} - ${fd(days[6])}`, '');
   for (const s of staff) {
     const row = wk[s] || {};

@@ -216,7 +216,7 @@ Promo.drawSingle = async function (canvas, st) {
   /* Header */
   ctx.fillStyle = T.fg; ctx.font = `900 ${sq ? 40 : 48}px ${font}`;
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillText((App.cfg.store || 'EIGER BANJAR').toUpperCase(), padX, topY);
+  ctx.fillText(App.storeName(), padX, topY);
 
   const subHead = (st.tagline || (st.rule ? st.rule.promo.name : 'READY STOCK DI TOKO')).toUpperCase();
   ctx.fillStyle = T.sub; ctx.font = `600 ${sq ? 22 : 26}px ${font}`;
@@ -349,7 +349,7 @@ Promo.drawGrid4 = async function (canvas, st) {
   const padX = 56, topY = 72;
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   ctx.fillStyle = T.sub; ctx.font = `800 26px ${font}`;
-  ctx.fillText((App.cfg.store || 'EIGER BANJAR').toUpperCase() + '  •  KATALOG READY STOCK', padX, topY);
+  ctx.fillText(App.storeName() + '  •  KATALOG READY STOCK', padX, topY);
 
   ctx.fillStyle = T.fg; ctx.font = `900 54px ${font}`;
   const headline = (st.tagline || 'REKOMENDASI PILIHAN HARI INI').toUpperCase();
@@ -462,7 +462,7 @@ Promo.resolveRuleFor = function (item, promoId) {
 Promo.caption = function (st) {
   if (!st) return '';
   if (st.mode === 'grid4') {
-    const lines = [`🔥 *${(st.tagline || 'REKOMENDASI PILIHAN HARI INI').toUpperCase()} — ${(App.cfg.store || 'EIGER BANJAR').toUpperCase()}* 🔥`, ''];
+    const lines = [`🔥 *${(st.tagline || 'REKOMENDASI PILIHAN HARI INI').toUpperCase()} — ${App.storeName()}* 🔥`, ''];
     st.gridItems.slice(0, 4).forEach((it, i) => {
       const calc = Promo.calcPrice(it.price, Promo.resolveRuleFor(it, st.promoId));
       const pr = calc.save > 0 ? `~${rp(calc.norm)}~ → *${rp(calc.final)}*` : (calc.norm ? `*${rp(calc.norm)}*` : 'Tanya WA');
@@ -477,7 +477,7 @@ Promo.caption = function (st) {
   const item = st.item, calc = Promo.calcPrice(intIn(st.price), st.rule);
   const lines = [];
   if (st.rule && calc.badge) lines.push(`🔥 *${calc.badge} — ${st.rule.promo.name}* 🔥`);
-  else lines.push(`✨ *${(st.tagline || 'READY STOCK').toUpperCase()} DI ${(App.cfg.store || 'EIGER BANJAR').toUpperCase()}* ✨`);
+  else lines.push(`✨ *${(st.tagline || 'READY STOCK').toUpperCase()} DI ${App.storeName()}* ✨`);
   lines.push('', `*${item.model}*${item.color ? ` (${item.color})` : ''}`);
   if (st.showSize && item.sizes.length) lines.push(`📏 Ukuran tersedia: *${item.sizes.join(', ')}*`);
   if (calc.save > 0) {
