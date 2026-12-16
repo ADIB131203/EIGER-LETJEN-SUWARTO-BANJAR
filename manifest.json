@@ -1,0 +1,13 @@
+{
+  "name": "EIGER BANJAR",
+  "short_name": "EIGER BANJAR",
+  "description": "Pusat kerja Store Head: performa RA, penjualan, stok, blind counting, display.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f2ea",
+  "theme_color": "#0d4a36",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
