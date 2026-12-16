@@ -10,7 +10,7 @@ Stock.build = function () {
   for (const [sku, gen, bin, zone, q, mc] of inv.rows) {
     let x = m.get(sku);
     if (!x) {
-      const nm = names[sku] || sku, pn = P.parseName(nm);
+      const nm = prodName(sku, sku), pn = P.parseName(nm);
       x = { sku, name: nm, model: pn.model, color: pn.color, size: pn.size, gen: gen || pn.model, mc, sa: 0, wh: 0, ot: 0, sab: [], whb: [] };
       m.set(sku, x);
     }
@@ -85,7 +85,7 @@ Stock.flags = function (c) {
   const refill = [], out = [], slow = [];
   for (const sku in sold) {
     const q = sold[sku]; if (q <= 0 || !sku) continue;
-    const x = bySku.get(sku), daily = q / days, nm = App.data.names[sku] || sku;
+    const x = bySku.get(sku), daily = q / days, nm = prodName(sku, sku);
     if (!x || x.sa + x.wh + x.ot === 0) { out.push({ sku, name: nm, sold: q, daily, price: price[sku] || 0 }); continue; }
     if (x.wh > 0 && x.sa <= Math.ceil(daily * 3)) {
       refill.push({ x, sold: q, daily, move: Math.min(x.wh, Math.max(1, Math.ceil(daily * cover) - x.sa)), kosong: x.sa === 0 });

@@ -69,7 +69,7 @@ App.render = function () {
   $('#side').innerHTML = `<div class="brand"><img src="icons/icon.svg" alt=""><div><b>${esc(App.storeName())}</b><small>Site ${esc(App.cfg.site)}${App.cfg.branch ? ' · ' + esc(App.cfg.branch) : ''}</small></div></div>` +
     NAV.map(([g, items]) => (g ? `<div class="sgrp">${g}</div>` : '') + items.map(([k, l, i]) => `<a class="nv ${k === id ? 'on' : ''}" href="#/${k}">${ic(i)}<span>${l}</span></a>`).join('')).join('') +
     `<div class="side-foot">Website ini dibuat oleh<br><b>Muhammad Naufal Adib</b></div>`;
-  $('#top').innerHTML = `<h1>${v.title}</h1><button class="btn sm" data-act="pick" aria-label="Unggah file">${ic('upload')}<span class="hide-m">Unggah file</span></button><button class="btn sec sm ico" data-act="toggleTheme" aria-label="Ganti tema">${ic('moon')}</button>`;
+  $('#top').innerHTML = `<h1>${v.title}</h1><button class="site-pill hide-m" data-act="siteReset" title="Ganti kode site toko">${ic('home')}<span>Site ${esc(App.cfg.site)}</span></button><button class="btn sm" data-act="pick" aria-label="Unggah file">${ic('upload')}<span class="hide-m">Unggah file</span></button><button class="btn sec sm ico" data-act="toggleTheme" aria-label="Ganti tema">${ic('moon')}</button>`;
   let html;
   try { html = v.render(); } catch (e) { console.error(e); html = `<div class="card"><div class="note bad">Terjadi kesalahan saat menampilkan halaman: ${esc(e.message)}</div></div>`; }
   $('#view').innerHTML = html;
@@ -110,6 +110,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#modal').classList.contains('open')) App.acts.closeModal();
+  if (e.key === 'Enter' && e.target && e.target.id === 'siteIn') { e.preventDefault(); App.acts.siteGo(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('rac') && e.target.dataset.act) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('dragover', e => e.preventDefault());

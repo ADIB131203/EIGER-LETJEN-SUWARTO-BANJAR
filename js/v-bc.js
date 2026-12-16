@@ -2,7 +2,7 @@
 /* Blind counting: ringkasan akurasi, selisih plus/minus, BA resmi REG-FRM-35 (Excel 3 sheet & cetak A4). */
 
 const bcSign = r => (r.diff !== 0 ? r.diff : r.qd) > 0 ? 1 : (r.diff !== 0 ? r.diff : r.qd) < 0 ? -1 : 0;
-const bcName = sku => App.data.names[sku] || '';
+const bcName = sku => prodName(sku);
 const bcNote = r => { const n = (App.data.notes.bc || {})[r.k]; return n != null ? n : r.rm; };
 const bcInBA = r => { const m = (App.data.notes.bcExcl || {})[r.k]; return !m; };
 
@@ -59,7 +59,7 @@ App.views.blind = {
     ba.date = ba.date || ymd(new Date());
     ba.kind = ba.kind || 'akhir'; // 'berjalan' | 'akhir'
     const lst = vs.tab === 'minus' ? a.minus : vs.tab === 'plus' ? a.plus : [];
-    const missNames = a.rows.filter(r => !App.data.names[r.sku]).length;
+    const missNames = a.rows.filter(r => !bcName(r.sku)).length;
     const kat = Object.entries(p.cats).map(([n, c]) => Object.assign({ n }, c)).sort((x, y) => x.diff - y.diff);
     const noteIn = r => `<input class="in sm" style="min-width:150px" value="${esc(bcNote(r))}" placeholder="Penyebab / penyelesaian…" data-chg="bcNote" data-k="${esc(r.k)}" aria-label="Keterangan">`;
     const table = rows => rows.length ? `<div class="tbl-w"><table><thead><tr><th style="width:42px" title="Centang untuk memasukkan baris ke BA">BA</th><th>Produk</th><th>Bin</th><th class="r">Fisik</th><th class="r">CARE</th><th class="r">Gap</th><th class="r">Nominal</th><th>Penyebab / Penyelesaian</th></tr></thead><tbody>${rows.slice(0, vs.limit || 100).map(r => {
@@ -75,7 +75,7 @@ App.views.blind = {
         <div class="card kpi"><div class="l">Akurasi nilai</div><div class="v">${pc(a.accVal)}</div><div class="s">nilai CARE ${rpS(p.cutoff)}</div></div>
         <div class="card kpi"><div class="l">Minus (masuk BA)</div><div class="v" style="color:var(--bad)">${rpS(a.baVm)}</div><div class="s">${a.baMinus.length} baris · ${Math.abs(a.baQm)} pcs</div></div>
         <div class="card kpi"><div class="l">Plus (masuk BA)</div><div class="v" style="color:var(--ok)">${rpS(a.baVp)}</div><div class="s">${a.baPlus.length} baris · ${a.baQp} pcs</div></div></div>
-      <div class="note ${a.baNet < 0 ? 'warn' : 'ok'}">Selisih bersih masuk BA: <b>${rp(a.baNet)}</b> (${a.baRows.length} dari ${a.rows.length} baris selisih). ${a.swap.size ? `<b>${a.swap.size} SKU</b> terlihat impas antar bin (bisa uncheck kolom <b>BA</b> jika tidak dimasukkan ke BA). ` : ''}${missNames ? `${missNames} baris belum punya nama produk: unggah inventory by bin atau DSR agar nama terisi otomatis.` : ''}</div>
+      <div class="note ${a.baNet < 0 ? 'warn' : 'ok'}">Selisih bersih masuk BA: <b>${rp(a.baNet)}</b> (${a.baRows.length} dari ${a.rows.length} baris selisih). ${a.swap.size ? `<b>${a.swap.size} SKU</b> terlihat impas antar bin (bisa uncheck kolom <b>BA</b> jika tidak dimasukkan ke BA). ` : ''}${missNames ? `<b>${missNames} baris belum punya nama artikel:</b> unggah file <b>Master Artikel &amp; Foto</b> agar semua nama artikel di BA terisi 100% otomatis.` : ''}</div>
       <div class="card"><h3>Pengaturan Berita Acara (${esc(App.cfg.formNo || 'REG-FRM-35')})</h3><div class="fgrid">
         <div><label class="f" for="baKind">Perihal berita acara</label><select id="baKind" class="in" data-chg="baKind"><option value="akhir" ${ba.kind === 'akhir' ? 'selected' : ''}>☑ Penyelesaian selisih stock (akhir periode)</option><option value="berjalan" ${ba.kind === 'berjalan' ? 'selected' : ''}>☑ Selisih stock di bulan berjalan</option></select></div>
         <div><label class="f" for="baDate">Tanggal BA</label><input id="baDate" type="date" class="in" value="${ba.date}" data-chg="baDate"></div></div>
@@ -130,7 +130,7 @@ App.acts.bcExcel = () => {
   const mStart = s1.length + 1;
   a.baMinus.forEach(r => {
     const rn = s1.length + 1;
-    s1.push([no++, r.sku, bcName(r.sku), r.cnt, r.exp, r.qd, Math.round(r.diff), bcNote(r), '']);
+    s1.push([no++, r.sku, bcName(r.sku) || r.cat || '-', r.cnt, r.exp, r.qd, { t: 'n', v: Math.round(r.diff), z: '#,##0;(#,##0);"-"' }, bcNote(r), '']);
     m1.push(`H${rn}:I${rn}`);
   });
   const mEnd = s1.length;
@@ -151,7 +151,7 @@ App.acts.bcExcel = () => {
   const pStart = s1.length + 1;
   a.baPlus.forEach(r => {
     const rn = s1.length + 1;
-    s1.push([no++, r.sku, bcName(r.sku), r.cnt, r.exp, r.qd, Math.round(r.diff), bcNote(r), '']);
+    s1.push([no++, r.sku, bcName(r.sku) || r.cat || '-', r.cnt, r.exp, r.qd, { t: 'n', v: Math.round(r.diff), z: '#,##0;(#,##0);"-"' }, bcNote(r), '']);
     m1.push(`H${rn}:I${rn}`);
   });
   const pEnd = s1.length;
@@ -202,7 +202,7 @@ App.acts.bcExcel = () => {
   ];
   const sortedR = a.rows.slice().sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : (x.bc < y.bc ? -1 : 1)));
   sortedR.forEach((r, i) => {
-    s2.push([i + 1, fd(r.d), r.bc, r.bin, r.cat, r.sku, bcName(r.sku), r.exp, r.cnt, r.qd, Math.round(r.diff), r.s > 0 ? 'Plus' : 'Minus', r.iss || '-', r.is || '-', r.inBA ? 'Ya' : 'Tidak', bcNote(r)]);
+    s2.push([i + 1, fd(r.d), r.bc, r.bin, r.cat, r.sku, bcName(r.sku) || r.cat || '-', r.exp, r.cnt, r.qd, { t: 'n', v: Math.round(r.diff), z: '#,##0;(#,##0);"-"' }, r.s > 0 ? 'Plus' : 'Minus', r.iss || '-', r.is || '-', r.inBA ? 'Ya' : 'Tidak', bcNote(r)]);
   });
   const r2End = s2.length;
   s2.push(['TOTAL', '', '', '', '', '', '', { t: 'n', f: `SUM(H4:H${r2End})` }, { t: 'n', f: `SUM(I4:I${r2End})` }, { t: 'n', f: `SUM(J4:J${r2End})` }, { t: 'n', f: `SUM(K4:K${r2End})` }]);
@@ -218,14 +218,14 @@ App.acts.bcExcel = () => {
     ['Baris SKU-bin dihitung', '', p.lines],
     ['Baris sesuai (matched)', '', p.matched],
     ['Baris selisih (mismatch)', '', a.rows.length],
-    ['Akurasi baris', '', +(a.accLine / 100).toFixed(4)],
+    ['Akurasi baris', '', { t: 'n', v: +(a.accLine / 100).toFixed(4), z: '0.0%' }],
     ['Qty CARE (sistem)', '', p.totExp || sum(a.rows, r => r.exp)],
     ['Qty fisik terhitung', '', p.totCnt || sum(a.rows, r => r.cnt)],
     ['Nilai stok CARE (Rp)', '', Math.round(p.cutoff)],
     ['Barang plus — semua (Rp)', '', Math.round(a.vp)],
     ['Barang minus — semua (Rp)', '', Math.round(a.vm)],
     ['Selisih bersih — semua (Rp)', '', Math.round(a.net)],
-    ['Akurasi nilai (1 − |plus|+|minus| ÷ nilai CARE)', '', +(a.accVal / 100).toFixed(4)],
+    ['Akurasi nilai (1 − |plus|+|minus| ÷ nilai CARE)', '', { t: 'n', v: +(a.accVal / 100).toFixed(4), z: '0.0%' }],
     ['Selisih bersih masuk BA', '', Math.round(a.baNet)],
     [],
     ['Kategori (MC Lv 4)', 'Baris selisih', 'Plus (pcs)', 'Plus (Rp)', 'Minus (pcs)', 'Minus (Rp)', 'Bersih (Rp)']
@@ -273,7 +273,7 @@ App.acts.bcPrint = () => {
 
   let no = 1;
   const rowsHtml = (arr) => arr.map(r => `<tr>
-    <td class="c">${no++}</td><td class="c">${esc(r.sku)}</td><td>${esc(bcName(r.sku))}</td>
+    <td class="c">${no++}</td><td class="c">${esc(r.sku)}</td><td>${esc(bcName(r.sku) || r.cat || '-')}</td>
     <td class="r">${accNum(r.cnt)}</td><td class="r">${accNum(r.exp)}</td>
     <td class="r ${r.qd < 0 ? 'neg' : ''}">${accNum(r.qd)}</td>
     <td class="r ${r.diff < 0 ? 'neg' : ''}">${accNum(r.diff)}</td>

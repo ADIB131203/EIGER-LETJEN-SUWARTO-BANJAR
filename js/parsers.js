@@ -57,9 +57,9 @@ P.img = async function (rows, fname) {
   const iC4 = r0.findIndex(c => /^(lv4-description|category lv\.?4|mc lv 4)$/.test(c));
   if ((iSku < 0 && iCross < 0) || iUrl < 0) throw new Error('Kolom Article/SKU dan kolom Foto tidak ditemukan.');
 
-  const prev = App.data.imgs && App.data.imgs._v === 2 ? App.data.imgs : { _v: 2, u: [], s: {}, c: {}, g: {}, p: {} };
+  const prev = App.data.imgs && App.data.imgs._v === 2 ? App.data.imgs : { _v: 2, u: [], s: {}, c: {}, g: {}, p: {}, d: {} };
   const uList = prev.u.slice(), uMap = new Map(uList.map((x, idx) => [x, idx]));
-  const sMap = Object.assign({}, prev.s), cMap = Object.assign({}, prev.c), gMap = Object.assign({}, prev.g), pMap = Object.assign({}, prev.p || {});
+  const sMap = Object.assign({}, prev.s), cMap = Object.assign({}, prev.c), gMap = Object.assign({}, prev.g), pMap = Object.assign({}, prev.p || {}), dMap = Object.assign({}, prev.d || {});
   const idxOf = url => {
     const p = packImgUrl(url);
     let idx = uMap.get(p);
@@ -90,19 +90,24 @@ P.img = async function (rows, fname) {
       if (g9 && !(g9 in pMap)) pMap[g9] = pr;
     }
 
-    /* 2. Backfill nama & kategori bersih untuk SKU yang ada di toko */
+    /* 2. Simpan nama produk (Article Description) ke IndexedDB untuk SEMUA SKU (agar BA Blind Counting tidak pernah kosong namanya) */
+    const nm = iNm >= 0 ? S(r[iNm]) : '';
+    const validNm = nm && !/^not used$/i.test(nm);
+    if (validNm) {
+      if (sku) dMap[sku] = nm;
+      if (g9 && !(g9 in dMap)) dMap[g9] = nm;
+    }
+
+    /* 3. Backfill nama & kategori bersih ke localStorage khusus SKU yang ada di toko */
     if (sku && known.has(sku)) {
-      if (iNm >= 0 && !names[sku]) {
-        const nm = S(r[iNm]);
-        if (nm && !/^not used$/i.test(nm)) { names[sku] = nm; nameAdded++; }
-      }
+      if (validNm && !names[sku]) { names[sku] = nm; nameAdded++; }
       if ((iC3 >= 0 || iC4 >= 0) && !cats[sku]) {
         const c3 = iC3 >= 0 ? S(r[iC3]) : '', c4 = iC4 >= 0 ? S(r[iC4]) : '';
         if (c3 || c4) { cats[sku] = [c3, c4]; catAdded++; }
       }
     }
 
-    /* 3. Simpan URL foto (jika ada) */
+    /* 4. Simpan URL foto (jika ada) */
     const u = P.normImgUrl(r[iUrl]);
     if (!u || !/^https?:\/\/|^data:image\//i.test(u)) continue;
     const idx = idxOf(u);
@@ -118,13 +123,14 @@ P.img = async function (rows, fname) {
     }
   }
   if (!nImg && !nPrice) throw new Error('Tidak ada URL foto atau harga valid ditemukan di file ini.');
-  const store = { _v: 2, u: uList, s: sMap, c: cMap, g: gMap, p: pMap };
+  const store = { _v: 2, u: uList, s: sMap, c: cMap, g: gMap, p: pMap, d: dMap };
   App.data.imgs = store;
+  if (typeof Promo !== 'undefined' && Promo._imgCache) Promo._imgCache.clear();
   DB.del('imgs');
   try { await IDB.set('imgs', store); } catch (e) { console.error(e); toast('Data master dimuat ke memori, namun gagal disimpan permanen di peramban.'); }
   if (nameAdded) App.save('names');
   if (catAdded) App.save('cat');
-  return { type: 'Master Artikel & Foto', info: `${fmt(nImg)} foto (${fmt(uList.length)} unik) · ${fmt(nPrice)} harga resmi tersimpan` };
+  return { type: 'Master Artikel & Foto', info: `${fmt(nImg)} foto (${fmt(uList.length)} unik) · ${fmt(nPrice)} harga · ${fmt(Object.keys(dMap).length)} nama artikel` };
 };
 P.toDT = function (v) {
   if (typeof v === 'number' && v > 20000) {
@@ -261,8 +267,11 @@ P.bc = function (rows, fname) {
     if (isM) {
       p.mism++; c.mism++; c.diff += diff;
       let rm = S(g(r, 'remark')); if (rm === '-') rm = '';
+      const skuC = S(g(r, 'skucode'));
+      const bcNm = S(g(r, 'sku name') || g(r, 'article description') || g(r, 'product name') || g(r, 'nama produk'));
+      if (skuC && bcNm && !App.data.names[skuC]) App.data.names[skuC] = bcNm;
       p.rows.push({
-        k: `${S(g(r, 'skucode'))}|${S(g(r, 'bin code'))}|${id}`, sku: S(g(r, 'skucode')), bin: S(g(r, 'bin code')), cat, d, bc: id,
+        k: `${skuC}|${S(g(r, 'bin code'))}|${id}`, sku: skuC, bin: S(g(r, 'bin code')), cat, d, bc: id,
         exp, cnt, cut, scan: scn, diff, qd: cnt - exp, is: S(g(r, 'status investigasi')), iss: S(g(r, 'status issue')), rm
       });
     } else p.matched++;

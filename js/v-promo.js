@@ -599,22 +599,8 @@ App.views.promo = {
                   <button class="btn sec sm" data-act="prAuto4" data-v="stock">Isi 4 Stok Banyak</button>
                 </div>
               </div>` : ''}
-              <div class="pr-list">
-                ${list.length ? list.map(x => {
-                  const sel = vs.mode === 'grid4' ? st.gridItems.some(g => g.key === x.key) : (st.item && st.item.key === x.key);
-                  const b = x.best ? Promo.calcPrice(x.price, x.best) : null;
-                  return `<button type="button" class="pr-item ${sel ? 'on' : ''}" data-act="prPick" data-k="${esc(x.key)}">
-                    ${prodThumb(x.sku, x.model, x.gen, false, x.color)}
-                    <div class="grow" style="text-align:left;min-width:0">
-                      <div class="b" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.model)}</div>
-                      <div class="mut sm-t">${esc(x.color || '-')} · Stok ${x.tot}${x.sold ? ' · Laku ' + x.sold : ''}${x.sizes.length ? ' · ' + esc(x.sizes.slice(0, 5).join(',')) : ''}</div>
-                    </div>
-                    <div class="r nowrap">
-                      <div class="b sm-t">${x.price ? rp(b && b.save > 0 ? b.final : x.price) : '<span class="mut">Isi harga</span>'}</div>
-                      ${b && b.badge ? `<span class="chip acc" style="font-size:11px">${esc(b.badge)}</span>` : (sel && vs.mode === 'grid4' ? '<span class="chip ok" style="font-size:11px">Dipilih</span>' : '')}
-                    </div>
-                  </button>`;
-                }).join('') : '<div class="empty" style="padding:20px">Tidak ada produk yang cocok. Coba pilih filter "Semua".</div>'}
+              <div class="pr-list" id="prList">
+                ${promoListItemsHtml(list, st, vs)}
               </div>
             </div>
 
@@ -783,10 +769,45 @@ App.views.promo = {
 };
 
 /* ---------- Aksi ---------- */
+function promoFilterList(cat, vs) {
+  const q = vs.q.trim().toLowerCase();
+  let list = cat.slice();
+  if (vs.pickFilter === 'photo') list = list.filter(x => x.hasImg);
+  else if (vs.pickFilter === 'ho') list = list.filter(x => x.best && x.best.promo.scope === 'ho');
+  else if (vs.pickFilter === 'best') list = list.filter(x => x.sold > 0).sort((a, b) => b.sold - a.sold);
+  else if (vs.pickFilter === 'stock') list.sort((a, b) => b.tot - a.tot);
+  if (q) list = list.filter(x => (x.model + ' ' + x.color + ' ' + x.sku + ' ' + x.cat).toLowerCase().includes(q));
+  if (vs.pickFilter === 'photo' || vs.pickFilter === 'all') list.sort((a, b) => (b.sold - a.sold) || (b.tot - a.tot));
+  return list.slice(0, 45);
+}
+function promoListItemsHtml(list, st, vs) {
+  return list.length ? list.map(x => {
+    const sel = vs.mode === 'grid4' ? st.gridItems.some(g => g.key === x.key) : (st.item && st.item.key === x.key);
+    const b = x.best ? Promo.calcPrice(x.price, x.best) : null;
+    return `<button type="button" class="pr-item ${sel ? 'on' : ''}" data-act="prPick" data-k="${esc(x.key)}">
+      ${prodThumb(x.sku, x.model, x.gen, false, x.color)}
+      <div class="grow" style="text-align:left;min-width:0">
+        <div class="b" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.model)}</div>
+        <div class="mut sm-t">${esc(x.color || '-')} · Stok ${x.tot}${x.sold ? ' · Laku ' + x.sold : ''}${x.sizes.length ? ' · ' + esc(x.sizes.slice(0, 5).join(',')) : ''}</div>
+      </div>
+      <div class="r nowrap">
+        <div class="b sm-t">${x.price ? rp(b && b.save > 0 ? b.final : x.price) : '<span class="mut">Isi harga</span>'}</div>
+        ${b && b.badge ? `<span class="chip acc" style="font-size:11px">${esc(b.badge)}</span>` : (sel && vs.mode === 'grid4' ? '<span class="chip ok" style="font-size:11px">Dipilih</span>' : '')}
+      </div>
+    </button>`;
+  }).join('') : '<div class="empty" style="padding:20px">Tidak ada produk yang cocok. Coba pilih filter "Semua".</div>';
+}
 App.acts.prTab = el => { promoVs().tab = el.dataset.v; App.render(); };
 App.acts.prMode = el => { promoVs().mode = el.dataset.v; App.render(); };
 App.acts.prFilter = el => { promoVs().pickFilter = el.dataset.v; App.render(); };
-App.acts.prQ = el => { promoVs().q = el.value; App.render(); };
+App.acts.prQ = el => {
+  const vs = promoVs(); vs.q = el.value;
+  const wrap = $('#prList');
+  if (wrap) {
+    const cat = Promo.catalog(), st = resolveStudioState(cat);
+    wrap.innerHTML = promoListItemsHtml(promoFilterList(cat, vs), st, vs);
+  } else App.render();
+};
 App.acts.prPick = el => {
   const vs = promoVs(), cat = Promo.catalog(), it = cat.find(x => x.key === el.dataset.k);
   if (!it) return;

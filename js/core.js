@@ -243,10 +243,21 @@ function unpackImgUrl(u) {
 }
 function imgCount() {
   const m = App.data.imgs;
-  if (!m) return { skus: 0, uniq: 0, prices: 0 };
-  if (m._v === 2) return { skus: Object.keys(m.s || {}).length, uniq: (m.u || []).length, prices: Object.keys(m.p || {}).length };
+  if (!m) return { skus: 0, uniq: 0, prices: 0, descs: 0 };
+  if (m._v === 2) return { skus: Object.keys(m.s || {}).length, uniq: (m.u || []).length, prices: Object.keys(m.p || {}).length, descs: Object.keys(m.d || {}).length };
   const k = Object.keys(m).length;
-  return { skus: k, uniq: k, prices: 0 };
+  return { skus: k, uniq: k, prices: 0, descs: 0 };
+}
+function prodName(sku, fallback = '') {
+  sku = String(sku || '').trim();
+  if (!sku) return fallback;
+  if (App.data.names && App.data.names[sku]) return App.data.names[sku];
+  const m = App.data.imgs;
+  if (m && m._v === 2 && m.d) {
+    if (m.d[sku]) return m.d[sku];
+    if (sku.length >= 9 && m.d[sku.slice(0, 9)]) return m.d[sku.slice(0, 9)];
+  }
+  return fallback;
 }
 function masterPriceFor(sku, gen, color) {
   const cp = App.data.prices || {};
@@ -274,6 +285,8 @@ function masterPriceFor(sku, gen, color) {
 }
 function imgUrlFor(sku, gen, color) {
   const m = App.data.imgs;
+  sku = String(sku || '').trim();
+  gen = String(gen || '').trim();
   if (!m || (!sku && !gen)) return '';
   if (m._v === 2) {
     let idx;
@@ -296,8 +309,9 @@ function imgUrlFor(sku, gen, color) {
 function prodThumb(sku, name, gen, lg, color) {
   if (!color && name && typeof P !== 'undefined' && P.parseName) color = P.parseName(name).color;
   const u = imgUrlFor(sku, gen, color);
-  if (!u) return '';
-  return `<img class="pimg${lg ? ' lg' : ''}" src="${esc(u)}" alt="${esc(name || sku)}" loading="lazy" referrerpolicy="no-referrer" data-act="zoomImg" data-src="${esc(u)}" data-t="${esc(name || sku)}" onerror="this.style.display='none'">`;
+  const ph = `<span class="pimg-ph${lg ? ' lg' : ''}" aria-hidden="true">${ic('box')}</span>`;
+  if (!u) return ph;
+  return `<span class="pimg-w${lg ? ' lg' : ''}"><img class="pimg${lg ? ' lg' : ''}" src="${esc(u)}" alt="${esc(name || sku)}" loading="lazy" referrerpolicy="no-referrer" data-act="zoomImg" data-src="${esc(u)}" data-t="${esc(name || sku)}" onerror="this.parentNode.outerHTML='<span class=\\'pimg-ph${lg ? ' lg' : ''}\\'></span>'"></span>`;
 }
 App.acts.zoomImg = el => {
   const u = el.dataset.src, t = el.dataset.t || 'Foto produk';
