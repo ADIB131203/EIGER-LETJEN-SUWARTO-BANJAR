@@ -111,14 +111,16 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#modal').classList.contains('open')) App.acts.closeModal();
   if (e.key === 'Enter' && e.target && e.target.id === 'siteIn') { e.preventDefault(); App.acts.siteGo(); }
+  if (e.key === 'Enter' && e.target && e.target.id === 'stNm' && App.acts.shAddStaffSave) { e.preventDefault(); App.acts.shAddStaffSave(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('rac') && e.target.dataset.act) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) P.ingest(e.dataTransfer.files); });
 $('#filePick').addEventListener('change', e => { const f = e.target.files; P.ingest(f).then(() => { e.target.value = ''; }); });
 document.addEventListener('change', e => { if (e.target.id === 'restoreFile' && e.target.files[0]) { App.restore(e.target.files[0]); e.target.value = ''; } });
-window.addEventListener('hashchange', () => { closeModal(); App.render(); });
+window.addEventListener('hashchange', () => { App.acts.closeModal(); App.render(); });
 window.addEventListener('afterprint', () => { $('#printArea').innerHTML = ''; });
+if (window.matchMedia) { const mq = matchMedia('(prefers-color-scheme:dark)'); if (mq.addEventListener) mq.addEventListener('change', App.theme); }
 
 /* ---------- mulai ---------- */
 App.load();

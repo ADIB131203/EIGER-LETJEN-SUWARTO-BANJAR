@@ -3,7 +3,8 @@
 const Promo = {};
 
 Promo.list = () => (App.data.promos && App.data.promos.list) || [];
-Promo.activeList = () => Promo.list().filter(p => p.active !== false);
+Promo.isExpired = p => !!(p && p.to && p.to < ymd(new Date()));
+Promo.activeList = () => Promo.list().filter(p => p.active !== false && !Promo.isExpired(p));
 
 Promo.matchHOItem = function (promo, item) {
   if (!promo || promo.scope !== 'ho' || !promo.skus) return null;
@@ -199,9 +200,13 @@ Promo.loadImage = function (url) {
 };
 
 /* ---------- Gambar Poster Single Spotlight ---------- */
-Promo.drawSingle = async function (canvas, st) {
+Promo.drawSingle = async function (canvas, st, seq) {
   const sq = st.format === '1:1';
   const W = 1080, H = sq ? 1080 : 1920;
+  const imgUrl = st.customImg || imgUrlFor(st.item.sku, st.item.gen, st.item.color);
+  const loaded = await Promo.loadImage(imgUrl);
+  if (seq != null && seq !== Promo._drawSeq) return;
+  st._tainted = !!(loaded && loaded.tainted);
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const T = THEMES[st.theme] || THEMES.emerald;
@@ -237,11 +242,7 @@ Promo.drawSingle = async function (canvas, st) {
   rrect(ctx, boxX, boxY, boxW, boxH, 38); ctx.fillStyle = T.card; ctx.fill();
   ctx.restore();
 
-  const imgUrl = st.customImg || imgUrlFor(item.sku, item.gen, item.color);
-  const loaded = await Promo.loadImage(imgUrl);
-  st._tainted = !!(loaded && loaded.tainted);
-
-  if (loaded && loaded.img) {
+  if (loaded && loaded.img && loaded.img.naturalWidth > 0 && loaded.img.naturalHeight > 0) {
     const im = loaded.img, innerPad = sq ? 26 : 42;
     const scale = Math.min((boxW - innerPad * 2) / im.naturalWidth, (boxH - innerPad * 2) / im.naturalHeight);
     const dw = im.naturalWidth * scale, dh = im.naturalHeight * scale;
@@ -338,8 +339,12 @@ Promo.drawSingle = async function (canvas, st) {
 };
 
 /* ---------- Gambar Poster Katalog 4 Produk (Grid 2x2) ---------- */
-Promo.drawGrid4 = async function (canvas, st) {
+Promo.drawGrid4 = async function (canvas, st, seq) {
   const W = 1080, H = 1920;
+  const items = st.gridItems.slice(0, 4);
+  const loadedAll = await Promise.all(items.map(it => Promo.loadImage(imgUrlFor(it.sku, it.gen, it.color))));
+  if (seq != null && seq !== Promo._drawSeq) return;
+  st._tainted = loadedAll.some(x => x && x.tainted);
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const T = THEMES[st.theme] || THEMES.emerald;
@@ -354,10 +359,6 @@ Promo.drawGrid4 = async function (canvas, st) {
   ctx.fillStyle = T.fg; ctx.font = `900 54px ${font}`;
   const headline = (st.tagline || 'REKOMENDASI PILIHAN HARI INI').toUpperCase();
   ctx.fillText(headline, padX, topY + 42, W - padX * 2);
-
-  const items = st.gridItems.slice(0, 4);
-  const loadedAll = await Promise.all(items.map(it => Promo.loadImage(imgUrlFor(it.sku, it.gen, it.color))));
-  st._tainted = loadedAll.some(x => x && x.tainted);
 
   const gap = 28, cardW = (W - padX * 2 - gap) / 2, cardH = 710, startY = 230;
   for (let i = 0; i < items.length; i++) {
@@ -376,7 +377,7 @@ Promo.drawGrid4 = async function (canvas, st) {
     /* Area foto */
     const imgH = 390;
     const ld = loadedAll[i];
-    if (ld && ld.img) {
+    if (ld && ld.img && ld.img.naturalWidth > 0 && ld.img.naturalHeight > 0) {
       const im = ld.img, p = 22;
       const sc = Math.min((cardW - p * 2) / im.naturalWidth, (imgH - p * 2) / im.naturalHeight);
       const dw = im.naturalWidth * sc, dh = im.naturalHeight * sc;
@@ -524,14 +525,21 @@ function resolveStudioState(cat) {
   };
 }
 
+Promo._drawSeq = 0;
 function redrawStudio() {
   const cv = $('#promoCanvas');
   if (!cv) return;
   const cat = Promo.catalog();
   const st = resolveStudioState(cat);
   Promo._lastSt = st;
-  if (st.mode === 'grid4' && st.gridItems.length) Promo.drawGrid4(cv, st);
-  else if (st.item) Promo.drawSingle(cv, st);
+  const seq = ++Promo._drawSeq;
+  if (st.mode === 'grid4' && st.gridItems.length) Promo.drawGrid4(cv, st, seq);
+  else if (st.item) Promo.drawSingle(cv, st, seq);
+}
+function promoPriceResHtml(calc, st) {
+  if (!calc) return '';
+  return `<div><div class="mut sm-t">Hasil di poster</div><div class="b">${calc.save > 0 ? `<s class="mut">${rp(calc.norm)}</s> → <span style="color:var(--acc)">${rp(calc.final)}</span>` : (calc.norm ? rp(calc.norm) : 'Harga belum diisi')}</div></div>
+    ${calc.save > 0 ? `<span class="chip ok">Hemat ${rp(calc.save)} (${calc.pct}%)</span>` : (st.rule ? `<span class="chip acc">${esc(calc.badge)}</span>` : '<span class="chip">Non-promo</span>')}`;
 }
 
 const KIND_LBL = { pct: 'Diskon %', amt: 'Potongan Rp', fixed: 'Harga Spesial', bogo: 'Label / Mekanisme Khusus' };
@@ -623,9 +631,8 @@ App.views.promo = {
                   <input id="prTag" class="in" placeholder="REKOMENDASI PILIHAN HARI INI" value="${esc(vs.tagline)}" data-inp="prTag">
                 </div>`}
               </div>
-              ${vs.mode === 'single' ? `<div class="row sp" style="margin-top:10px;padding:10px 12px;background:var(--soft);border-radius:12px">
-                <div><div class="mut sm-t">Hasil di poster</div><div class="b">${calc.save > 0 ? `<s class="mut">${rp(calc.norm)}</s> → <span style="color:var(--acc)">${rp(calc.final)}</span>` : (calc.norm ? rp(calc.norm) : 'Harga belum diisi')}</div></div>
-                ${calc.save > 0 ? `<span class="chip ok">Hemat ${rp(calc.save)} (${calc.pct}%)</span>` : (st.rule ? `<span class="chip acc">${esc(calc.badge)}</span>` : '<span class="chip">Non-promo</span>')}
+              ${vs.mode === 'single' ? `<div id="prPriceRes" class="row sp" style="margin-top:10px;padding:10px 12px;background:var(--soft);border-radius:12px">
+                ${promoPriceResHtml(calc, st)}
               </div>` : ''}
               <div class="row" style="margin-top:10px">
                 <button class="btn sec sm" data-act="prAddModal">${ic('plus')} Tambah promo berjalan</button>
@@ -701,7 +708,7 @@ App.views.promo = {
               <td><b>${esc(p.name)}</b>${p.label ? `<div class="mut sm-t">${esc(p.label)}</div>` : ''}</td>
               <td><span class="chip acc">${esc(p.scope === 'ho' && !p.val ? 'Sesuai Excel HO' : mech)}</span></td>
               <td class="sm-t">${SCOPE_LBL[p.scope] || p.scope}${p.scope === 'cat' && p.cats ? `<div class="mut">${esc(p.cats)}</div>` : ''}${p.scope === 'ho' ? `<div class="mut">${fmt(hoCnt)} kode · <b style="color:var(--ok)">${fmt(readyCnt)} ready di toko</b></div>` : ''}</td>
-              <td class="sm-t nowrap">${p.from ? fd(p.from) : '-'} s/d ${p.to ? fd(p.to) : '-'}</td>
+              <td class="sm-t nowrap">${p.from ? fd(p.from) : '-'} s/d ${p.to ? fd(p.to) : '-'}${Promo.isExpired(p) ? ' <span class="chip bad">Berakhir</span>' : ''}</td>
               <td class="r nowrap">
                 ${p.scope === 'ho' ? `<button class="btn sec sm" data-act="prOpenHO" data-id="${p.id}">Lihat ready</button> ` : ''}
                 <button class="btn ghost sm" data-act="prDel" data-id="${p.id}" aria-label="Hapus">${ic('trash')}</button>
@@ -748,19 +755,10 @@ App.views.promo = {
           <div class="card kpi"><div class="l">Periode promo</div><div class="v" style="font-size:20px">${cur.to ? fd(cur.to) : '-'}</div><div class="s">${cur.from ? 'Mulai ' + fd(cur.from) : 'Aktif'}</div></div>
         </div>
         <div class="card">
-          <div class="row sp" style="margin-bottom:12px"><h3 style="margin:0">Artikel Promo HO yang Ready di Toko <small>${fmt(rows.length)} item</small></h3>
+          <div class="row sp" style="margin-bottom:12px"><h3 style="margin:0">Artikel Promo HO yang Ready di Toko <small id="prHoCnt">${fmt(rows.length)} item</small></h3>
             <input id="prHoQ" class="in" style="max-width:280px" placeholder="Cari produk / SKU…" value="${esc(vs.hoQ)}" data-inp="prHoQ">
           </div>
-          ${rows.length ? `<div class="tbl-w"><table><thead><tr><th>Produk</th><th>Ukuran ready</th><th class="r">Stok</th><th class="r">Normal</th><th class="r">Promo</th><th></th></tr></thead><tbody>
-            ${rows.slice(0, 100).map(r => `<tr>
-              <td><div class="pcell">${prodThumb(r.x.sku, r.x.model, r.x.gen, false, r.x.color)}<div><b>${esc(r.x.model)}</b><div class="mut sm-t">${esc(r.x.color || '-')} · ${esc(r.x.sku)}</div></div></div></td>
-              <td class="sm-t">${r.x.sizes.length ? esc(r.x.sizes.join(', ')) : '-'}</td>
-              <td class="r b">${r.x.tot}<div class="mut sm-t">SA ${r.x.sa} / WH ${r.x.wh}</div></td>
-              <td class="r">${r.calc.norm ? rp(r.calc.norm) : '-'}</td>
-              <td class="r b">${r.calc.save > 0 ? `<span style="color:var(--acc)">${rp(r.calc.final)}</span>` : (r.calc.norm ? rp(r.calc.norm) : '-')}<div class="sm-t"><span class="chip acc">${esc(r.calc.badge || 'PROMO')}</span></div></td>
-              <td class="r"><button class="btn sm" data-act="prMakePoster" data-k="${esc(r.x.key)}" data-pid="${cur.id}">Buat Poster</button></td>
-            </tr>`).join('')}
-          </tbody></table></div>` : `<div class="empty">${cat.length ? 'Tidak ada artikel dari Excel Promo HO ini yang cocok dengan stok toko saat ini.' : 'Unggah data inventory by bin dulu untuk mencocokkan stok toko.'}</div>`}
+          <div id="prHoList">${promoHoTableHtml(rows, cur, cat.length)}</div>
         </div>`;
       }
     }
@@ -780,12 +778,24 @@ function promoFilterList(cat, vs) {
   if (vs.pickFilter === 'photo' || vs.pickFilter === 'all') list.sort((a, b) => (b.sold - a.sold) || (b.tot - a.tot));
   return list.slice(0, 45);
 }
+function promoHoTableHtml(rows, cur, catLen) {
+  return rows.length ? `<div class="tbl-w"><table><thead><tr><th>Produk</th><th>Ukuran ready</th><th class="r">Stok</th><th class="r">Normal</th><th class="r">Promo</th><th></th></tr></thead><tbody>
+    ${rows.slice(0, 100).map(r => `<tr>
+      <td><div class="pcell">${prodThumb(r.x.sku, r.x.model, r.x.gen, false, r.x.color)}<div><b>${esc(r.x.model)}</b><div class="mut sm-t">${esc(r.x.color || '-')} · ${esc(r.x.sku)}</div></div></div></td>
+      <td class="sm-t">${r.x.sizes.length ? esc(r.x.sizes.join(', ')) : '-'}</td>
+      <td class="r b">${r.x.tot}<div class="mut sm-t">SA ${r.x.sa} / WH ${r.x.wh}</div></td>
+      <td class="r">${r.calc.norm ? rp(r.calc.norm) : '-'}</td>
+      <td class="r b">${r.calc.save > 0 ? `<span style="color:var(--acc)">${rp(r.calc.final)}</span>` : (r.calc.norm ? rp(r.calc.norm) : '-')}<div class="sm-t"><span class="chip acc">${esc(r.calc.badge || 'PROMO')}</span></div></td>
+      <td class="r"><button class="btn sm" data-act="prMakePoster" data-k="${esc(r.x.key)}" data-pid="${cur.id}">Buat Poster</button></td>
+    </tr>`).join('')}
+  </tbody></table></div>` : `<div class="empty">${catLen ? 'Tidak ada artikel dari Excel Promo HO ini yang cocok dengan stok toko saat ini.' : 'Unggah data inventory by bin dulu untuk mencocokkan stok toko.'}</div>`;
+}
 function promoListItemsHtml(list, st, vs) {
   return list.length ? list.map(x => {
     const sel = vs.mode === 'grid4' ? st.gridItems.some(g => g.key === x.key) : (st.item && st.item.key === x.key);
     const b = x.best ? Promo.calcPrice(x.price, x.best) : null;
     return `<button type="button" class="pr-item ${sel ? 'on' : ''}" data-act="prPick" data-k="${esc(x.key)}">
-      ${prodThumb(x.sku, x.model, x.gen, false, x.color)}
+      ${prodThumb(x.sku, x.model, x.gen, false, x.color, true)}
       <div class="grow" style="text-align:left;min-width:0">
         <div class="b" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.model)}</div>
         <div class="mut sm-t">${esc(x.color || '-')} · Stok ${x.tot}${x.sold ? ' · Laku ' + x.sold : ''}${x.sizes.length ? ' · ' + esc(x.sizes.slice(0, 5).join(',')) : ''}</div>
@@ -855,6 +865,10 @@ App.acts.prPrice = el => {
     App.save('prices');
   }
   redrawStudio();
+  const prBox = $('#prPriceRes');
+  if (prBox && Promo._lastSt && Promo._lastSt.item) {
+    prBox.innerHTML = promoPriceResHtml(Promo.calcPrice(v, Promo._lastSt.rule), Promo._lastSt);
+  }
 };
 App.acts.prFmt = el => { promoVs().format = el.value; App.render(); };
 App.acts.prTheme = el => { promoVs().theme = el.value; redrawStudio(); };
@@ -935,11 +949,13 @@ App.acts.prAddModal = () => {
     </div>
     <div class="row" style="margin-top:16px"><button class="btn" data-act="prAddSave">Simpan promo</button></div>`);
 };
+const parsePromoVal = (kind, raw) => (kind === 'amt' || kind === 'fixed') ? intIn(raw) : (parseFloat(String(raw || '').replace(',', '.')) || 0);
 App.acts.prAddSave = () => {
   const name = $('#pmName').value.trim();
   if (!name) return toast('Nama promo wajib diisi');
+  const kind = $('#pmKind').value;
   const p = {
-    id: uid(), name, kind: $('#pmKind').value, val: N($('#pmVal').value),
+    id: uid(), name, kind, val: parsePromoVal(kind, $('#pmVal').value),
     label: $('#pmLabel').value.trim(), scope: $('#pmScope').value, cats: $('#pmCats').value.trim(),
     skus: {}, from: $('#pmFrom').value, to: $('#pmTo').value, active: true
   };
@@ -977,8 +993,9 @@ App.acts.prHOSave = async () => {
   try {
     toast('Membaca file Promo HO...');
     const rows = await P.readRows(f);
+    const hoKind = $('#hoKind').value;
     const res = P.promoHO(rows, f.name, {
-      name: $('#hoName').value.trim(), kind: $('#hoKind').value, val: N($('#hoVal').value),
+      name: $('#hoName').value.trim(), kind: hoKind, val: parsePromoVal(hoKind, $('#hoVal').value),
       from: $('#hoFrom').value, to: $('#hoTo').value
     });
     const vs = promoVs();
@@ -991,13 +1008,30 @@ App.acts.prToggle = el => { const p = Promo.list().find(x => x.id === el.dataset
 App.acts.prDel = el => { if (!confirm('Hapus promo ini?')) return; App.data.promos.list = Promo.list().filter(x => x.id !== el.dataset.id); App.save('promos'); App.render(); toast('Promo dihapus'); };
 App.acts.prOpenHO = el => { const vs = promoVs(); vs.tab = 'ho'; vs.hoId = el.dataset.id; App.render(); };
 App.acts.prHOSel = el => { promoVs().hoId = el.value; App.render(); };
-App.acts.prHoQ = el => { promoVs().hoQ = el.value; App.render(); };
+App.acts.prHoQ = el => {
+  const vs = promoVs(); vs.hoQ = el.value;
+  const wrap = $('#prHoList'), cnt = $('#prHoCnt');
+  const cur = Promo.list().find(p => p.id === vs.hoId && p.scope === 'ho');
+  if (wrap && cur) {
+    const cat = Promo.catalog(), readyItems = [];
+    for (const x of cat) {
+      const m = Promo.matchHOItem(cur, x);
+      if (!m) continue;
+      const rule = { promo: cur, kind: m.kind || cur.kind || 'pct', val: m.val != null ? m.val : (cur.val || 0), norm: m.norm || 0, label: m.label || cur.label || '' };
+      readyItems.push({ x, rule, calc: Promo.calcPrice(x.price || m.norm || 0, rule) });
+    }
+    const q = vs.hoQ.trim().toLowerCase();
+    const rows = (q ? readyItems.filter(r => (r.x.model + ' ' + r.x.color + ' ' + r.x.sku + ' ' + r.x.cat).toLowerCase().includes(q)) : readyItems).sort((a, b) => b.x.tot - a.x.tot);
+    wrap.innerHTML = promoHoTableHtml(rows, cur, cat.length);
+    if (cnt) cnt.textContent = `${fmt(rows.length)} item`;
+  } else App.render();
+};
 App.acts.prMakePoster = el => {
   const vs = promoVs(), cat = Promo.catalog(), it = cat.find(x => x.key === el.dataset.k);
   if (!it) return;
   vs.mode = 'single'; vs.key = it.key; vs.promoId = el.dataset.pid || 'auto';
   vs.price = it.price ? String(it.price) : ''; vs.customImg = ''; vs.tab = 'studio';
-  location.hash = '#/promo'; App.render();
+  if (location.hash === '#/promo') App.render(); else location.hash = '#/promo';
 };
 App.acts.prHOExcel = () => {
   const vs = promoVs(), cur = Promo.list().find(p => p.id === vs.hoId);

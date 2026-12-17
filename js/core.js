@@ -26,13 +26,16 @@ const BLS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-const pd = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d, 12); };
-const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ymd(d); };
-const diffDays = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
-const dim = m => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
-const fd = s => { if (!s) return '-'; const d = pd(s); return d.getDate() + ' ' + BLS[d.getMonth()] + ' ' + d.getFullYear(); };
-const fdl = s => { const d = pd(s); return HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BLN[d.getMonth()] + ' ' + d.getFullYear(); };
-const monthLabel = m => { const [y, mo] = m.split('-').map(Number); return BLN[mo - 1] + ' ' + y; };
+const pd = s => {
+  const m = String(s || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : new Date(NaN);
+};
+const addDays = (s, n) => { const d = pd(s); if (isNaN(d)) return ''; d.setDate(d.getDate() + n); return ymd(d); };
+const diffDays = (a, b) => { const da = pd(a), db = pd(b); return (isNaN(da) || isNaN(db)) ? 0 : Math.round((db - da) / 864e5); };
+const dim = m => { const p = String(m || '').split('-').map(Number); return (p[0] && p[1] >= 1 && p[1] <= 12) ? new Date(p[0], p[1], 0).getDate() : 30; };
+const fd = s => { if (!s) return '-'; const d = pd(s); return isNaN(d) ? '-' : d.getDate() + ' ' + BLS[d.getMonth()] + ' ' + d.getFullYear(); };
+const fdl = s => { if (!s) return '-'; const d = pd(s); return isNaN(d) ? '-' : HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BLN[d.getMonth()] + ' ' + d.getFullYear(); };
+const monthLabel = m => { const [y, mo] = String(m || '').split('-').map(Number); return (y && mo >= 1 && mo <= 12) ? BLN[mo - 1] + ' ' + y : (m || '-'); };
 const sum = (a, f) => a.reduce((t, x) => t + (f ? f(x) : x), 0);
 const group = (a, f) => { const m = new Map(); for (const x of a) { const k = f(x); (m.get(k) || m.set(k, []).get(k)).push(x); } return m; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -306,12 +309,13 @@ function imgUrlFor(sku, gen, color) {
   if (sku && sku.length >= 9 && m[sku.slice(0, 9)]) return m[sku.slice(0, 9)];
   return '';
 }
-function prodThumb(sku, name, gen, lg, color) {
+function prodThumb(sku, name, gen, lg, color, noZoom) {
   if (!color && name && typeof P !== 'undefined' && P.parseName) color = P.parseName(name).color;
   const u = imgUrlFor(sku, gen, color);
   const ph = `<span class="pimg-ph${lg ? ' lg' : ''}" aria-hidden="true">${ic('box')}</span>`;
   if (!u) return ph;
-  return `<span class="pimg-w${lg ? ' lg' : ''}"><img class="pimg${lg ? ' lg' : ''}" src="${esc(u)}" alt="${esc(name || sku)}" loading="lazy" referrerpolicy="no-referrer" data-act="zoomImg" data-src="${esc(u)}" data-t="${esc(name || sku)}" onerror="this.parentNode.outerHTML='<span class=\\'pimg-ph${lg ? ' lg' : ''}\\'></span>'"></span>`;
+  const zoomAttr = noZoom ? '' : ` data-act="zoomImg" data-src="${esc(u)}" data-t="${esc(name || sku)}"`;
+  return `<span class="pimg-w${lg ? ' lg' : ''}"><img class="pimg${lg ? ' lg' : ''}${noZoom ? ' no-zoom' : ''}" src="${esc(u)}" alt="${esc(name || sku)}" loading="lazy" referrerpolicy="no-referrer"${zoomAttr} onerror="this.parentNode.outerHTML='<span class=\\'pimg-ph${lg ? ' lg' : ''}\\'></span>'"></span>`;
 }
 App.acts.zoomImg = el => {
   const u = el.dataset.src, t = el.dataset.t || 'Foto produk';

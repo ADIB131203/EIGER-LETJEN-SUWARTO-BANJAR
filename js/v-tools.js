@@ -23,7 +23,7 @@ function ovtPay(wage, wk, type, hours) {
 function ovtResultHtml(vs) {
   const w = intIn(vs.wage), r = w ? ovtPay(w, +vs.wk, vs.type, N(vs.hours)) : null;
   return `<h3>Hasil</h3>${r ? `<div class="kpi"><div class="l">Upah lembur</div><div class="v" style="font-size:32px">${rp(r.pay)}</div><div class="s">upah per jam ${rp(r.hourly)} (dasar ${rp(r.base)} ÷ 173) · ${fmt(r.mult.tot, 2)} × upah per jam</div></div>
-    <table style="margin-top:12px"><thead><tr><th>Jam ke</th><th class="r">Pengali</th><th class="r">Upah</th></tr></thead><tbody>${r.mult.list.map(x => `<tr><td>${x.i}${x.frac < 1 ? ' (' + x.frac * 60 + ' mnt)' : ''}</td><td class="r">${x.m}×</td><td class="r">${rp(r.hourly * x.m * x.frac)}</td></tr>`).join('')}</tbody></table>
+    <table style="margin-top:12px"><thead><tr><th>Jam ke</th><th class="r">Pengali</th><th class="r">Upah</th></tr></thead><tbody>${r.mult.list.map(x => `<tr><td>${x.i}${x.frac < 1 ? ' (' + Math.round(x.frac * 60) + ' mnt)' : ''}</td><td class="r">${x.m}×</td><td class="r">${rp(r.hourly * x.m * x.frac)}</td></tr>`).join('')}</tbody></table>
     ${vs.type === 'kerja' && N(vs.hours) > 4 ? '<div class="note bad" style="margin-top:10px">Lembur pada hari kerja maksimal 4 jam per hari dan 18 jam per minggu.</div>' : ''}` : '<div class="empty">Isi gaji sebulan untuk melihat hasil.</div>'}`;
 }
 
@@ -44,6 +44,7 @@ App.views.lembur = {
     } else {
       const months = Array.from(new Set(ov.recs.map(r => r.d.slice(0, 7)).concat([ymd(new Date()).slice(0, 7)]))).sort().reverse();
       const m = vs.month && months.includes(vs.month) ? vs.month : months[0];
+      vs.month = m;
       const recs = ov.recs.filter(r => r.d.slice(0, 7) === m).sort((a, b) => a.d < b.d ? 1 : -1);
       const wkKey = d => { const x = pd(d); const t = new Date(x); t.setDate(t.getDate() - ((x.getDay() + 6) % 7)); return ymd(t); };
       const tbl = ov.emps.map(e => {
@@ -55,7 +56,7 @@ App.views.lembur = {
         Object.entries(wk).filter(([, h]) => h > 18).forEach(([k, h]) => warn.push(`Minggu ${fd(k)}: ${h} jam (>18)`));
         return { e, rs, hours: sum(rs, r => r.h), pay: sum(pay), warn };
       });
-      body = `<div class="card"><div class="row sp"><h3 style="margin:0">Rekap karyawan</h3><div class="row"><select class="in sm" style="width:auto" data-chg="lbMonth" aria-label="Bulan">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${monthLabel(x)}</option>`).join('')}</select><button class="btn sec sm" data-act="empAdd">${ic('plus')} Karyawan</button><button class="btn sm" data-act="ovtAdd" ${ov.emps.length ? '' : 'disabled'}>${ic('plus')} Catat lembur</button><button class="btn sec sm" data-act="ovtExcel" ${ov.recs.length ? '' : 'disabled'}>${ic('down')} Excel</button></div></div>
+      body = `<div class="card"><div class="row sp"><h3 style="margin:0">Rekap karyawan</h3><div class="row"><select class="in sm" style="width:auto" data-chg="lbMonth" aria-label="Bulan">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${monthLabel(x)}</option>`).join('')}</select><button class="btn sec sm" data-act="empAdd">${ic('plus')} Karyawan</button><button class="btn sm" data-act="ovtAdd" ${ov.emps.length ? '' : 'disabled'}>${ic('plus')} Catat lembur</button><button class="btn sec sm" data-act="ovtExcel" ${recs.length ? '' : 'disabled'}>${ic('down')} Excel</button></div></div>
         ${ov.emps.length ? `<div class="tbl-w" style="margin-top:12px"><table><thead><tr><th>Karyawan</th><th class="r">Gaji</th><th class="r">Jam</th><th class="r">Upah lembur</th><th></th></tr></thead><tbody>${tbl.map(t => `<tr><td><b>${esc(t.e.name)}</b><div class="mut sm-t">${t.e.wk} hari kerja</div>${t.warn.map(w => `<div class="chip bad" style="margin-top:3px">${esc(w)}</div>`).join(' ')}</td><td class="r">${rp(t.e.wage)}</td><td class="r">${fmt(t.hours, 1)}</td><td class="r b">${rp(t.pay)}</td><td class="r"><button class="btn ghost sm" data-act="empDel" data-id="${t.e.id}" aria-label="Hapus karyawan">${ic('trash')}</button></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Total</td><td class="r">${fmt(sum(tbl, t => t.hours), 1)}</td><td class="r">${rp(sum(tbl, t => t.pay))}</td><td></td></tr></tfoot></table></div>` : '<div class="empty">Tambahkan karyawan dulu, lalu catat lembur tiap hari.</div>'}</div>
         ${recs.length ? `<div class="card"><h3>Catatan lembur ${monthLabel(m)}</h3><div class="tbl-w"><table><thead><tr><th>Tanggal</th><th>Karyawan</th><th>Jenis hari</th><th class="r">Jam</th><th class="r">Upah</th><th></th></tr></thead><tbody>${recs.map(r => { const e = ov.emps.find(x => x.id === r.e); return `<tr><td>${fd(r.d)}</td><td>${esc(e ? e.name : '?')}</td><td class="sm-t">${OVT_TYPES[r.t]}</td><td class="r">${r.h}</td><td class="r">${e ? rp(ovtPay(e.wage, e.wk, r.t, r.h).pay) : '-'}</td><td class="r"><button class="btn ghost sm" data-act="ovtDel" data-id="${r.id}" aria-label="Hapus">${ic('trash')}</button></td></tr>`; }).join('')}</tbody></table></div></div>` : ''}
         <div class="note">Data gaji karyawan hanya tersimpan di perangkat ini dan tidak dikirim ke mana pun.</div>`;
@@ -77,7 +78,17 @@ App.acts.empSave = () => {
   App.data.ovt.emps.push({ id: uid(), name, wage, wk: +$('#eK').value }); App.save('ovt'); closeModal(); App.render();
 };
 App.acts.empDel = el => { if (!confirm('Hapus karyawan beserta catatan lemburnya?')) return; const id = el.dataset.id; App.data.ovt.emps = App.data.ovt.emps.filter(e => e.id !== id); App.data.ovt.recs = App.data.ovt.recs.filter(r => r.e !== id); App.save('ovt'); App.render(); };
-App.acts.ovtAdd = () => openModal(modalHead('Catat lembur') + `<label class="f" for="oE">Karyawan</label><select id="oE" class="in">${App.data.ovt.emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select><div class="fgrid"><div><label class="f" for="oD">Tanggal</label><input id="oD" type="date" class="in" value="${ymd(new Date())}"></div><div><label class="f" for="oH">Jam lembur</label><input id="oH" type="number" step="0.5" min="0.5" max="12" class="in" value="2"></div></div><label class="f" for="oT">Jenis hari</label><select id="oT" class="in">${Object.entries(OVT_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><div class="row" style="margin-top:16px"><button class="btn" data-act="ovtSave">Simpan</button></div>`);
+App.acts.ovtAdd = () => {
+  const firstEmp = App.data.ovt.emps[0];
+  const typesFor = wk => Object.entries(OVT_TYPES).filter(([k]) => k !== 'pendek' || wk === 6).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  openModal(modalHead('Catat lembur') + `<label class="f" for="oE">Karyawan</label><select id="oE" class="in" data-chg="ovtEmpChg">${App.data.ovt.emps.map(e => `<option value="${e.id}">${esc(e.name)} (${e.wk} hr)</option>`).join('')}</select><div class="fgrid"><div><label class="f" for="oD">Tanggal</label><input id="oD" type="date" class="in" value="${ymd(new Date())}"></div><div><label class="f" for="oH">Jam lembur</label><input id="oH" type="number" step="0.5" min="0.5" max="12" class="in" value="2"></div></div><label class="f" for="oT">Jenis hari</label><select id="oT" class="in">${typesFor(firstEmp ? firstEmp.wk : 6)}</select><div class="row" style="margin-top:16px"><button class="btn" data-act="ovtSave">Simpan</button></div>`);
+};
+App.acts.ovtEmpChg = el => {
+  const emp = App.data.ovt.emps.find(e => e.id === el.value), sel = $('#oT');
+  if (!emp || !sel) return;
+  const cur = sel.value;
+  sel.innerHTML = Object.entries(OVT_TYPES).filter(([k]) => k !== 'pendek' || emp.wk === 6).map(([k, v]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${v}</option>`).join('');
+};
 App.acts.ovtSave = () => {
   const h = N($('#oH').value), d = $('#oD').value;
   if (!d || h <= 0) return toast('Tanggal dan jam wajib diisi');
@@ -109,11 +120,11 @@ App.views.settings = {
         <table><tbody>
           <tr><td><b>Penjualan (DSR)</b><div class="mut sm-t">${sd.length ? fd(sd[0]) + ' - ' + fd(sd[sd.length - 1]) + ' · ' + fmt(App.data.sales.length) + ' baris' : 'Kosong'}</div></td><td class="r"><button class="btn sec sm" data-act="delData" data-k="sales" ${sd.length ? '' : 'disabled'}>Hapus</button></td></tr>
           <tr><td><b>Stok (inventory by bin)</b><div class="mut sm-t">${inv ? 'Per ' + fd(inv.at.slice(0, 10)) + ' · ' + fmt(inv.rows.length) + ' baris' : 'Kosong'}</div></td><td class="r"><button class="btn sec sm" data-act="delData" data-k="inv" ${inv ? '' : 'disabled'}>Hapus</button></td></tr>
-          <tr><td><b>Blind counting</b><div class="mut sm-t">${bcs.length ? bcs.join(', ') : 'Kosong'}</div></td><td class="r"><button class="btn sec sm" data-act="delData" data-k="bc" ${bcs.length ? '' : 'disabled'}>Hapus</button></td></tr>
+          <tr><td><b>Blind counting</b><div class="mut sm-t">${bcs.length ? esc(bcs.join(', ')) : 'Kosong'}</div></td><td class="r"><button class="btn sec sm" data-act="delData" data-k="bc" ${bcs.length ? '' : 'disabled'}>Hapus</button></td></tr>
           <tr><td><b>Master artikel &amp; foto</b><div class="mut sm-t">${icnt.skus || icnt.prices || icnt.descs ? fmt(icnt.skus) + ' foto (' + fmt(icnt.uniq) + ' unik) · ' + fmt(icnt.prices) + ' harga · ' + fmt(icnt.descs) + ' nama artikel' : 'Kosong — unggah Excel master artikel &amp; foto lewat tombol Unggah'}</div></td><td class="r"><button class="btn sec sm" data-act="delData" data-k="imgs" ${icnt.skus || icnt.prices || icnt.descs ? '' : 'disabled'}>Hapus</button></td></tr>
         </tbody></table>
         ${App.data.meta.files.length ? `<div class="sm-t mut" style="margin-top:10px"><b>Riwayat unggahan</b></div>${App.data.meta.files.slice(0, 6).map(x => `<div class="sm-t" style="padding:4px 0;border-bottom:1px solid var(--line)">${esc(x.type)} · <span class="mut">${esc(x.name)} · ${new Date(x.at).toLocaleString('id-ID')}</span></div>`).join('')}` : ''}</div>
-      <div class="card"><h3>Cadangkan & pulihkan</h3><p class="mut sm-t">Seluruh data tersimpan di peramban ini. Simpan cadangan sebelum ganti HP/laptop atau membersihkan data peramban, lalu pulihkan di perangkat baru.</p>
+      <div class="card"><h3>Cadangkan & pulihkan</h3><p class="mut sm-t">Seluruh data operasional (pengaturan, DSR, stok, blind counting, promo, shift, lembur) tersimpan di peramban ini. Simpan cadangan sebelum ganti HP/laptop atau membersihkan data peramban. <i>Catatan: file Master Artikel &amp; Foto berukuran besar disimpan terpisah di IndexedDB dan dapat diunggah ulang kapan saja.</i></p>
         <div class="row" style="margin-top:10px"><button class="btn" data-act="backup">${ic('down')} Unduh cadangan</button><button class="btn sec" data-act="restorePick">${ic('upload')} Pulihkan dari cadangan</button><input type="file" id="restoreFile" accept=".json" hidden></div></div>
       <div class="card"><h3>Gunakan untuk toko / cabang lain</h3><p class="mut sm-t">Website ini dirancang agar bisa langsung dipakai oleh toko EIGER cabang mana pun tanpa mengubah kode. Cukup bagikan link website ini ke Store Head cabang lain — masing-masing perangkat menyimpan datanya secara terpisah, lalu tinggal ubah <b>Nama toko</b>, <b>Kode site</b>, dan <b>Nama Store Head</b> di atas.</p>
         <div class="row" style="margin-top:10px"><button class="btn sec sm" data-act="copyAppUrl">${ic('copy')} Salin link aplikasi</button></div></div>
@@ -122,7 +133,8 @@ App.views.settings = {
 };
 App.acts.cfg = el => {
   const k = el.dataset.k; let v = el.value;
-  if (['dispTarget', 'coverDays'].includes(k)) v = Math.max(1, N(v)) || DEF_CFG[k];
+  if (k === 'dispTarget') v = Math.min(100, Math.max(1, N(v) || DEF_CFG.dispTarget));
+  if (k === 'coverDays') v = Math.min(60, Math.max(1, N(v) || DEF_CFG.coverDays));
   if (k === 'umk') v = intIn(v);
   if (k === 'site') {
     v = String(v).trim();
@@ -139,7 +151,7 @@ App.acts.delData = el => {
   if (k === 'sales') { App.data.sales = []; App.data.cat = {}; App.save('cat'); }
   else if (k === 'inv') App.data.inv = null;
   else if (k === 'bc') App.data.bc = {};
-  else if (k === 'imgs') { App.data.imgs = null; DB.del('imgs'); IDB.del('imgs'); }
+  else if (k === 'imgs') { App.data.imgs = null; if (typeof Promo !== 'undefined' && Promo._imgCache) Promo._imgCache.clear(); DB.del('imgs'); IDB.del('imgs'); }
   if (k === 'inv') DB.del('inv'); else if (k !== 'imgs') App.save(k);
   App.render(); toast('Data dihapus');
 };
@@ -155,7 +167,7 @@ App.acts.restorePick = () => $('#restoreFile').click();
 App.restore = async function (file) {
   try {
     const o = JSON.parse(await file.text());
-    if (o.app !== 'EIGER BANJAR' || !o.data) throw new Error('Bukan file cadangan EIGER BANJAR.');
+    if (o.app !== 'EIGER BANJAR' || !o.data || typeof o.data !== 'object' || Array.isArray(o.data)) throw new Error('Bukan file cadangan EIGER BANJAR.');
     if (!confirm('Data di perangkat ini akan diganti dengan isi cadangan. Lanjutkan?')) return;
     for (const k of DB.keys()) DB.del(k);
     for (const k in o.data) DB.set(k, o.data[k]);

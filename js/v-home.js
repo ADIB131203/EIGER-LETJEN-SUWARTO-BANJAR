@@ -17,8 +17,8 @@ App.acts.period = el => {
   else App.period = { mode: v };
   DB.set('period', App.period); App.render();
 };
-App.acts.pFrom = el => { App.period.from = el.value; DB.set('period', App.period); App.render(); };
-App.acts.pTo = el => { App.period.to = el.value; DB.set('period', App.period); App.render(); };
+App.acts.pFrom = el => { if (!el.value) return; App.period.from = el.value; DB.set('period', App.period); App.render(); };
+App.acts.pTo = el => { if (!el.value) return; App.period.to = el.value; DB.set('period', App.period); App.render(); };
 App.acts.pick = () => $('#filePick').click();
 
 const needData = (title) => empty(title || 'Belum ada data penjualan', 'Unggah file Daily Sales Report (DSR) dari sistem untuk mulai.', `<button class="btn" data-act="pick">${ic('upload')} Unggah file</button>`);
@@ -58,7 +58,7 @@ App.views.home = {
       <div class="grid g21">
         <div class="card kpi hero"><div class="l">Sales (Gross) · ${esc(r.label)}</div>
           <div class="v" style="font-size:34px">${rp(all.sales)}</div>
-          <div class="s">${prev ? 'Dibanding periode sebelumnya sama panjang: ' + (all.sales >= prev.sales ? '▲ ' : '▼ ') + fmt(Math.abs((all.sales - prev.sales) / (prev.sales || 1) * 100), 1) + '%' : fmt(r.elapsed) + ' hari berjalan'}${all.vouchGross ? ' · Voucher ' + rpS(all.vouchGross) + ' tidak dihitung' : ''}</div>
+          <div class="s">${prev && prev.sales > 0 ? 'Dibanding periode sebelumnya sama panjang: ' + (all.sales >= prev.sales ? '▲ ' : '▼ ') + fmt(Math.abs((all.sales - prev.sales) / prev.sales * 100), 1) + '%' : fmt(r.elapsed) + ' hari berjalan'}${all.vouchGross ? ' · Voucher ' + rpS(all.vouchGross) + ' tidak dihitung' : ''}</div>
           ${pace ? `<div style="margin-top:14px"><div class="row sp sm-t"><span>Target ${rp(pace.target)}</span><b>${pc(pace.ach)}</b></div><div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, pace.ach)}%"></i></div>
           <div class="row sp sm-t" style="margin-top:8px"><span>Kurang ${rp(pace.gap)}</span><span>${r.remaining ? 'Butuh ' + rp(pace.need) + '/hari' : 'Periode selesai'}</span></div></div>`
         : `<div class="s" style="margin-top:10px">${r.month ? 'Belum ada target bulan ini. <a href="#/target" style="color:#fff;font-weight:700">Atur target</a>' : ''}</div>`}</div>
@@ -82,10 +82,10 @@ App.views.home = {
         }
         const actPromos = typeof Promo !== 'undefined' ? Promo.activeList() : [];
         acts.push({ href: '#/promo', cls: 'ok', t: `Blast Story WA hari ini`, s: actPromos.length ? `${actPromos.length} promo aktif siap dibuatkan poster 1 produk atau katalog 4 produk` : 'Buat poster Story WA produk terlaris atau katalog 4 produk dalam 10 detik' });
-        const bcs = Object.values(App.data.bc || {});
-        if (bcs.length) {
-          const lb = bcs[bcs.length - 1];
-          if (lb.mism) acts.push({ href: '#/blind', cls: 'warn', t: `Blind counting ${lb.id}: ${fmt(lb.mism)} item selisih`, s: 'Cek investigasi & siapkan Berita Acara REG-FRM-35' });
+        const bcIds = Object.keys(App.data.bc || {}).sort();
+        if (bcIds.length) {
+          const lb = App.data.bc[bcIds[bcIds.length - 1]];
+          if (lb && lb.mism) acts.push({ href: '#/blind', cls: 'warn', t: `Blind counting ${esc(lb.id)}: ${fmt(lb.mism)} item selisih`, s: 'Cek investigasi & siapkan Berita Acara REG-FRM-35' });
         }
         return `<div class="card"><div class="row sp"><h3 style="margin:0">Prioritas aksi Store Head</h3><a class="btn sm acc" href="#/promo">${ic('tag')} Buat Story WA</a></div>
           <div class="grid g2" style="margin-top:10px">${acts.map(a => `<a href="${a.href}" class="ins ${a.cls}" style="text-decoration:none;color:inherit;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px"><span class="dot"></span><div><b>${a.t}</b><div class="mut sm-t">${a.s}</div></div></a>`).join('')}</div></div>`;
@@ -123,7 +123,8 @@ App.views.report = {
     const c = A.ctx();
     if (!c) return needData();
     const vs = App.vs.report = App.vs.report || {};
-    const day = vs.day || A.lastDay();
+    const day = (vs.day && /^\d{4}-\d{2}-\d{2}$/.test(vs.day)) ? vs.day : A.lastDay();
+    vs.day = day;
     const txt = vs.text != null && vs.forDay === day ? vs.text : App.buildReport(day);
     return `<div class="stack"><div class="card"><div class="row sp"><div><h3 style="margin:0">Laporan harian</h3><div class="mut sm-t">Pilih tanggal, periksa isinya, lalu salin atau kirim langsung.</div></div>
       <input type="date" class="in sm" style="width:auto" value="${day}" min="${A.days()[0]}" max="${A.lastDay()}" data-chg="reportDay" aria-label="Tanggal laporan"></div>
@@ -132,7 +133,7 @@ App.views.report = {
   }
 };
 App.acts.openEA = () => { App.vs.sales = Object.assign(App.vs.sales || {}, { tab: 'ea' }); };
-App.acts.reportDay = el => { App.vs.report = { day: el.value }; App.render(); };
+App.acts.reportDay = el => { if (!el.value) return; App.vs.report = { day: el.value }; App.render(); };
 App.acts.reportText = el => { App.vs.report.text = el.value; App.vs.report.forDay = App.vs.report.day || A.lastDay(); };
 App.acts.copyReport = () => copyText($('#repTxt').value);
 App.acts.waReport = () => window.open('https://wa.me/?text=' + encodeURIComponent($('#repTxt').value), '_blank', 'noopener');

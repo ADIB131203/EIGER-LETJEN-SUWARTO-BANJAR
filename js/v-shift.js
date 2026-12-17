@@ -43,11 +43,11 @@ Shift.data = () => App.data.shifts = App.data.shifts || { staff: [], weeks: {}, 
 
 Shift.ensureStaff = function () {
   const d = Shift.data();
-  if (!d.staff.length) {
+  if (!d.staff.length && !d._seeded) {
     const names = new Set();
     if (App.cfg.head) names.add(App.cfg.head.toUpperCase());
     for (const l of App.data.sales || []) if (l.ra && l.ra !== '(TANPA RA)') names.add(l.ra);
-    if (names.size) { d.staff = Array.from(names); App.save('shifts'); }
+    if (names.size) { d.staff = Array.from(names); d._seeded = true; App.save('shifts'); }
   }
   return d.staff;
 };
@@ -201,6 +201,7 @@ App.acts.shDelStaff = el => {
   if (!confirm(`Hapus ${s} dari daftar jadwal shift?`)) return;
   const d = Shift.data();
   d.staff = d.staff.filter(x => x !== s);
+  d._seeded = true;
   App.save('shifts'); App.render();
 };
 App.acts.shCopyPrev = () => {
@@ -227,7 +228,7 @@ App.acts.shExcel = () => {
   }));
   exportXlsx([{ name: 'Jadwal Shift', rows, widths: [24, 11, 11, 11, 11, 11, 11, 11, 11] }], `Jadwal-Shift_${mon}.xlsx`);
 };
-App.acts.shDay = el => { shiftVs().day = el.value; App.render(); };
+App.acts.shDay = el => { if (!el.value) return; shiftVs().day = el.value; App.render(); };
 App.acts.shChk = el => {
   const vs = shiftVs(), d = Shift.data(), rec = d.checks[vs.day] = d.checks[vs.day] || { open: {}, close: {}, note: '' };
   if (el.checked) rec[el.dataset.g][el.dataset.i] = 1; else delete rec[el.dataset.g][el.dataset.i];

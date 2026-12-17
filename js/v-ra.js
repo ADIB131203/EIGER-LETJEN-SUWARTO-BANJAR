@@ -125,9 +125,10 @@ App.acts.tgRa = el => {
 };
 App.acts.tgSplit = () => {
   const m = App.vs.target.m; const t = A.target(m);
-  const names = Array.from(new Set(App.data.sales.filter(l => l.d.slice(0, 7) === m).map(l => l.ra)));
+  let names = Array.from(new Set(App.data.sales.filter(l => !A.isVoucher(l) && l.d.slice(0, 7) === m).map(l => l.ra)));
+  if (!names.length) names = Array.from(new Set(App.data.sales.filter(l => !A.isVoucher(l)).map(l => l.ra)));
   if (!t.store.sales) return toast('Isi target toko dulu');
-  if (!names.length) return toast('Belum ada data RA di bulan ini');
+  if (!names.length) return toast('Belum ada data RA');
   const each = Math.round(t.store.sales / names.length / 1000) * 1000;
   names.forEach(n => t.ra[n] = Object.assign(t.ra[n] || {}, { sales: each }));
   App.data.targets[m] = t; App.save('targets'); App.render(); toast('Target dibagi rata. Silakan sesuaikan.');

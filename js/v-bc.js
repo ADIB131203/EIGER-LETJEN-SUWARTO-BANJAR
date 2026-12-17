@@ -61,14 +61,14 @@ App.views.blind = {
     const lst = vs.tab === 'minus' ? a.minus : vs.tab === 'plus' ? a.plus : [];
     const missNames = a.rows.filter(r => !bcName(r.sku)).length;
     const kat = Object.entries(p.cats).map(([n, c]) => Object.assign({ n }, c)).sort((x, y) => x.diff - y.diff);
-    const noteIn = r => `<input class="in sm" style="min-width:150px" value="${esc(bcNote(r))}" placeholder="Penyebab / penyelesaian…" data-chg="bcNote" data-k="${esc(r.k)}" aria-label="Keterangan">`;
+    const noteIn = r => `<input class="in sm" style="min-width:150px" value="${esc(bcNote(r))}" placeholder="Penyebab / penyelesaian…" data-inp="bcNote" data-chg="bcNote" data-k="${esc(r.k)}" aria-label="Keterangan">`;
     const table = rows => rows.length ? `<div class="tbl-w"><table><thead><tr><th style="width:42px" title="Centang untuk memasukkan baris ke BA">BA</th><th>Produk</th><th>Bin</th><th class="r">Fisik</th><th class="r">CARE</th><th class="r">Gap</th><th class="r">Nominal</th><th>Penyebab / Penyelesaian</th></tr></thead><tbody>${rows.slice(0, vs.limit || 100).map(r => {
       const nm = bcName(r.sku) || '(nama belum tersedia)';
       const th = prodThumb(r.sku, nm);
       return `<tr style="${r.inBA ? '' : 'opacity:.48'}"><td><input type="checkbox" ${r.inBA ? 'checked' : ''} data-chg="bcInBA" data-k="${esc(r.k)}" aria-label="Masuk BA"></td><td><div class="pcell">${th}<div><div>${esc(nm)}</div><div class="mut sm-t">${esc(r.sku)} · ${esc(r.cat)} · ${fd(r.d)}</div>${r.mix ? `<span class="chip ${a.swap.has(r.sku) ? 'ok' : 'warn'}">${a.swap.has(r.sku) ? 'impas antar bin' : 'ada plus & minus'}</span>` : ''}</div></div></td><td class="nowrap">${esc(r.bin)}</td><td class="r">${r.cnt}</td><td class="r">${r.exp}</td><td class="r b">${r.qd > 0 ? '+' : ''}${r.qd}</td><td class="r nowrap">${rp(r.diff)}</td><td>${noteIn(r)}</td></tr>`;
     }).join('')}</tbody><tfoot><tr><td colspan="5">Total ${vs.tab === 'minus' ? 'minus' : 'plus'} (masuk BA: ${vs.tab === 'minus' ? a.baMinus.length : a.baPlus.length} dari ${rows.length} baris)</td><td class="r">${vs.tab === 'minus' ? a.baQm : '+' + a.baQp}</td><td class="r nowrap">${rp(vs.tab === 'minus' ? a.baVm : a.baVp)}</td><td></td></tr></tfoot></table></div>${rows.length > (vs.limit || 100) ? `<div style="text-align:center;margin-top:12px"><button class="btn sec" data-act="bcMore">Tampilkan semua (${rows.length})</button></div>` : ''}` : '<div class="empty">Tidak ada barang pada kelompok ini.</div>';
     return `<div class="stack">
-      <div class="row sp"><div class="row"><select class="in" style="width:auto" data-chg="bcPeriod" aria-label="Periode">${ids.map(i => `<option value="${i}" ${i === vs.period ? 'selected' : ''}>${App.data.bc[i].month ? monthLabel(App.data.bc[i].month) : i} (${i})</option>`).join('')}</select><span class="chip">${p.sessions} sesi · ${p.from && p.from < '9' ? fd(p.from) + ' - ' + fd(p.to) : ''}</span></div>
+      <div class="row sp"><div class="row"><select class="in" style="width:auto" data-chg="bcPeriod" aria-label="Periode">${ids.map(i => `<option value="${esc(i)}" ${i === vs.period ? 'selected' : ''}>${App.data.bc[i].month ? esc(monthLabel(App.data.bc[i].month)) : esc(i)} (${esc(i)})</option>`).join('')}</select><span class="chip">${p.sessions} sesi · ${p.from && p.from < '9' ? fd(p.from) + ' - ' + fd(p.to) : ''}</span></div>
       <div class="row"><button class="btn sec sm" data-act="bcExcel">${ic('down')} Unduh BA Excel</button><button class="btn acc sm" data-act="bcPrint">${ic('print')} Cetak BA</button></div></div>
       <div class="grid g4 keep">
         <div class="card kpi hero"><div class="l">Akurasi baris</div><div class="v">${pc(a.accLine)}</div><div class="s">${fmt(p.matched)} dari ${fmt(p.lines)} baris sesuai</div></div>
@@ -81,7 +81,7 @@ App.views.blind = {
         <div><label class="f" for="baDate">Tanggal BA</label><input id="baDate" type="date" class="in" value="${ba.date}" data-chg="baDate"></div></div>
         <div class="mut sm-t" style="margin-top:8px">Toko di BA: <b>${esc(App.cfg.storeFull || App.cfg.store || 'Toko EIGER')}</b> · Store Head: <b>${esc(App.cfg.head || 'Belum diisi')}</b> · <a href="#/settings">Ubah di Pengaturan</a></div></div>
       ${tabsHtml([['minus', `Minus (${a.minus.length})`], ['plus', `Plus (${a.plus.length})`], ['kat', 'Per kategori']], vs.tab, 'bcTab')}
-      <div class="card">${vs.tab === 'kat' ? `<h3>Akurasi per kategori</h3><div class="tbl-w"><table><thead><tr><th>Kategori</th><th class="r">Baris</th><th class="r">Selisih</th><th class="r">Akurasi</th><th class="r">Nilai selisih</th></tr></thead><tbody>${kat.map(k => `<tr><td>${esc(k.n)}</td><td class="r">${k.lines}</td><td class="r">${k.mism}</td><td class="r"><span class="chip ${k.mism === 0 ? 'ok' : (1 - k.mism / k.lines) >= .95 ? 'warn' : 'bad'}">${pc((1 - k.mism / k.lines) * 100, 0)}</span></td><td class="r">${k.diff ? rp(k.diff) : '-'}</td></tr>`).join('')}</tbody></table></div>` : table(lst)}</div></div>`;
+      <div class="card">${vs.tab === 'kat' ? `<h3>Akurasi per kategori</h3><div class="tbl-w"><table><thead><tr><th>Kategori</th><th class="r">Baris</th><th class="r">Selisih</th><th class="r">Akurasi</th><th class="r">Nilai selisih</th></tr></thead><tbody>${kat.map(k => { const acc = k.lines ? (1 - k.mism / k.lines) : 1; return `<tr><td>${esc(k.n)}</td><td class="r">${k.lines}</td><td class="r">${k.mism}</td><td class="r"><span class="chip ${k.mism === 0 ? 'ok' : acc >= .95 ? 'warn' : 'bad'}">${pc(acc * 100, 0)}</span></td><td class="r">${k.diff ? rp(k.diff) : '-'}</td></tr>`; }).join('')}</tbody></table></div>` : table(lst)}</div></div>`;
   }
 };
 App.acts.bcPeriod = el => { App.vs.bc.period = el.value; App.render(); };
@@ -98,7 +98,9 @@ App.acts.baDate = el => { App.vs.bc.ba.date = el.value; };
 
 /* ---------- Unduh Excel BA 3 Sheet sesuai template resmi REG-FRM-35 ---------- */
 App.acts.bcExcel = () => {
-  const vs = App.vs.bc, p = App.data.bc[vs.period], a = bcAnalyze(p), ba = vs.ba || {}, c = App.cfg;
+  const vs = App.vs.bc || {}, p = App.data.bc[vs.period];
+  if (!p) return;
+  const a = bcAnalyze(p), ba = vs.ba || {}, c = App.cfg;
   const pr = bcPeriodRange(p);
   const storeName = c.storeFull || c.store || 'Toko EIGER';
   const dt = ba.date || ymd(new Date()), dObj = pd(dt);
@@ -205,7 +207,13 @@ App.acts.bcExcel = () => {
     s2.push([i + 1, fd(r.d), r.bc, r.bin, r.cat, r.sku, bcName(r.sku) || r.cat || '-', r.exp, r.cnt, r.qd, { t: 'n', v: Math.round(r.diff), z: '#,##0;(#,##0);"-"' }, r.s > 0 ? 'Plus' : 'Minus', r.iss || '-', r.is || '-', r.inBA ? 'Ya' : 'Tidak', bcNote(r)]);
   });
   const r2End = s2.length;
-  s2.push(['TOTAL', '', '', '', '', '', '', { t: 'n', f: `SUM(H4:H${r2End})` }, { t: 'n', f: `SUM(I4:I${r2End})` }, { t: 'n', f: `SUM(J4:J${r2End})` }, { t: 'n', f: `SUM(K4:K${r2End})` }]);
+  s2.push([
+    'TOTAL', '', '', '', '', '', '',
+    sortedR.length ? { t: 'n', f: `SUM(H4:H${r2End})` } : 0,
+    sortedR.length ? { t: 'n', f: `SUM(I4:I${r2End})` } : 0,
+    sortedR.length ? { t: 'n', f: `SUM(J4:J${r2End})` } : 0,
+    sortedR.length ? { t: 'n', f: `SUM(K4:K${r2End})` } : 0
+  ]);
   const m2 = ['A1:P1', 'A2:P2', `A${r2End + 1}:G${r2End + 1}`];
 
   /* Sheet 3: Ringkasan */
@@ -243,7 +251,15 @@ App.acts.bcExcel = () => {
     s3.push([k.cat, k.n, k.pq, Math.round(k.pv), k.mq, Math.round(k.mv), { t: 'n', f: `D${rn}+F${rn}` }]);
   });
   const cEnd = s3.length;
-  s3.push(['TOTAL', { t: 'n', f: `SUM(B${cStart}:B${cEnd})` }, { t: 'n', f: `SUM(C${cStart}:C${cEnd})` }, { t: 'n', f: `SUM(D${cStart}:D${cEnd})` }, { t: 'n', f: `SUM(E${cStart}:E${cEnd})` }, { t: 'n', f: `SUM(F${cStart}:F${cEnd})` }, { t: 'n', f: `SUM(G${cStart}:G${cEnd})` }]);
+  s3.push([
+    'TOTAL',
+    catList.length ? { t: 'n', f: `SUM(B${cStart}:B${cEnd})` } : 0,
+    catList.length ? { t: 'n', f: `SUM(C${cStart}:C${cEnd})` } : 0,
+    catList.length ? { t: 'n', f: `SUM(D${cStart}:D${cEnd})` } : 0,
+    catList.length ? { t: 'n', f: `SUM(E${cStart}:E${cEnd})` } : 0,
+    catList.length ? { t: 'n', f: `SUM(F${cStart}:F${cEnd})` } : 0,
+    catList.length ? { t: 'n', f: `SUM(G${cStart}:G${cEnd})` } : 0
+  ]);
 
   s3.push([], ['Status Issue', 'Baris', 'Plus (Rp)', 'Minus (Rp)', 'Bersih (Rp)', 'Masuk BA']);
   const byIss = group(a.rows, r => (!r.iss || r.iss === '-') ? 'Belum ada status' : r.iss);
@@ -255,7 +271,7 @@ App.acts.bcExcel = () => {
 
   exportXlsx([
     { name: `BA BC ${pr.upper}`, rows: s1, widths: [5, 16, 36, 8, 8, 9, 14, 24, 14], merges: m1 },
-    { name: 'Rincian', rows: s2, widths: [5, 13, 18, 14, 18, 15, 34, 8, 8, 9, 14, 8, 13, 12, 10, 26], merges: m2, autofilter: `A3:P${r2End}` },
+    { name: 'Rincian', rows: s2, widths: [5, 13, 18, 14, 18, 15, 34, 8, 8, 9, 14, 8, 13, 12, 10, 26], merges: m2, autofilter: sortedR.length ? `A3:P${r2End}` : undefined },
     { name: 'Ringkasan', rows: s3, widths: [28, 14, 14, 14, 14, 14, 14], merges: m3 }
   ], `BA-BC_${pr.upper.replace(/\s+/g, '-')}_${p.id}.xlsx`);
   toast('File Excel BA (3 sheet) diunduh');
@@ -263,7 +279,9 @@ App.acts.bcExcel = () => {
 
 /* ---------- Cetak BA A4 sesuai template resmi REG-FRM-35 ---------- */
 App.acts.bcPrint = () => {
-  const vs = App.vs.bc, p = App.data.bc[vs.period], a = bcAnalyze(p), ba = vs.ba || {}, c = App.cfg;
+  const vs = App.vs.bc || {}, p = App.data.bc[vs.period];
+  if (!p) return;
+  const a = bcAnalyze(p), ba = vs.ba || {}, c = App.cfg;
   const pr = bcPeriodRange(p);
   const storeName = c.storeFull || c.store || 'Toko EIGER';
   const dt = ba.date || ymd(new Date()), dObj = pd(dt);

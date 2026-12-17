@@ -5,7 +5,9 @@ const P = {};
 P.readRows = async function (file) {
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
+  if (!wb.SheetNames || !wb.SheetNames.length) throw new Error('File Excel kosong (tidak ada sheet).');
   const ws = wb.Sheets[wb.SheetNames[0]];
+  if (!ws) throw new Error('Sheet pertama tidak dapat dibaca.');
   return XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
 };
 const low = v => String(v == null ? '' : v).trim().toLowerCase();
@@ -133,6 +135,9 @@ P.img = async function (rows, fname) {
   return { type: 'Master Artikel & Foto', info: `${fmt(nImg)} foto (${fmt(uList.length)} unik) · ${fmt(nPrice)} harga · ${fmt(Object.keys(dMap).length)} nama artikel` };
 };
 P.toDT = function (v) {
+  if (v instanceof Date && !isNaN(v)) {
+    return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())} ${pad(v.getHours())}:${pad(v.getMinutes())}`;
+  }
   if (typeof v === 'number' && v > 20000) {
     const d = new Date(Math.round((v - 25569) * 864e5));
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
@@ -164,8 +169,8 @@ P.dsr = function (rows, fname) {
     const t = S(rows[i][0]);
     let m;
     if ((m = t.match(/^Location:\s*(.+)$/i))) loc = m[1].replace(/\s+/g, ' ');
-    if ((m = t.match(/^From Date:\s*(\S+)/i))) from = m[1];
-    if ((m = t.match(/^To Date:\s*(\S+)/i))) to = m[1];
+    if ((m = t.match(/^From Date:\s*(\S+)/i))) from = P.toDT(m[1]).slice(0, 10);
+    if ((m = t.match(/^To Date:\s*(\S+)/i))) to = P.toDT(m[1]).slice(0, 10);
   }
   const g = (r, k) => (k in h ? r[h[k]] : '');
   const lines = [];
@@ -181,8 +186,9 @@ P.dsr = function (rows, fname) {
     if (/^\d*$/.test(c3)) c3 = 'LAINNYA';
     if (/^\d*$/.test(c4)) c4 = 'LAINNYA';
     if (sku) { if (nm) names[sku] = nm; if (c3 || c4) cats[sku] = [c3, c4]; }
+    const hr = +dt.slice(11, 13);
     lines.push({
-      inv, d: dt.slice(0, 10), h: +dt.slice(11, 13), type: S(g(r, 'transaction type')) || 'Walk In',
+      inv, d: dt.slice(0, 10), h: (hr >= 0 && hr <= 23) ? hr : 0, type: S(g(r, 'transaction type')) || 'Walk In',
       st: S(g(r, 'bill status')), sku, nm, c3, c4, q: N(g(r, 'quantity')), pr: N(g(r, 'sale price')),
       ra: S(g(r, 'sales person')).toUpperCase() || '(TANPA RA)', gr: N(g(r, 'gross amount')),
       pv: N(g(r, 'promotion value')), pn: S(g(r, 'promotion name')), dc: N(g(r, 'discount amount')), net: N(g(r, 'net amount'))
@@ -231,7 +237,9 @@ P.inv = function (rows, fname) {
   if (!out.length) throw new Error('File inventory tidak berisi stok.');
   let at = ymd(new Date()) + ' 00:00';
   const m = String(fname).match(/(\d{2})(\d{2})(\d{4})_(\d{2})(\d{2})/);
-  if (m) at = `${m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]}`;
+  const mIso = String(fname).match(/(20\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})/);
+  if (mIso) at = `${mIso[1]}-${mIso[2]}-${mIso[3]} ${mIso[4]}:${mIso[5]}`;
+  else if (m) at = `${m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]}`;
   App.data.inv = { at, file: fname, rows: out };
   App.save('inv'); App.save('names');
   const sa = sum(out.filter(r => P.isSales(r[3])), r => r[4]), wh = sum(out.filter(r => r[3] === 'Warehouse'), r => r[4]);
@@ -283,12 +291,14 @@ P.bc = function (rows, fname) {
     const p = periods[id];
     p.sessions = Object.keys(p.sess).length; delete p.sess;
     const m = id.match(/(\d{2})(\d{2})$/);
-    p.month = m ? `20${m[1]}-${m[2]}` : (p.from.slice(0, 7));
+    const mYr = m ? +m[1] : 0, mMo = m ? +m[2] : 0;
+    const validFrom = p.from && p.from < '9' ? p.from.slice(0, 7) : '';
+    p.month = (m && mYr >= 20 && mYr <= 49 && mMo >= 1 && mMo <= 12) ? `20${m[1]}-${m[2]}` : validFrom;
     p.at = ymd(new Date());
     App.data.bc[id] = p;
     info.push(`${id}: ${fmt(p.lines)} baris, ${fmt(p.mism)} selisih`);
   }
-  App.save('bc');
+  App.save('bc'); App.save('names');
   App.vs.bc = App.vs.bc || {}; App.vs.bc.period = ids[ids.length - 1];
   return { type: 'Blind counting', info: info.join(' · ') };
 };

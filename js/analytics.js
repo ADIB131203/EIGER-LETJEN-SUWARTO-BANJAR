@@ -17,12 +17,16 @@ A.range = function () {
   let from, to, label, month = '';
   if (p.mode === 'last7') { to = last; from = addDays(last, -6); label = '7 hari terakhir'; }
   else if (p.mode === 'all') { from = days[0]; to = last; label = 'Semua data'; }
-  else if (p.mode === 'custom' && p.from && p.to) { from = p.from; to = p.to; label = fd(from) + ' - ' + fd(to); }
+  else if (p.mode === 'custom' && p.from && p.to) {
+    from = p.from <= p.to ? p.from : p.to;
+    to = p.from <= p.to ? p.to : p.from;
+    label = fd(from) + ' - ' + fd(to);
+  }
   else {
     month = (p.mode === 'month' && p.v && A.months().includes(p.v)) ? p.v : last.slice(0, 7);
     from = month + '-01'; to = month + '-' + pad(dim(month)); label = monthLabel(month);
   }
-  const dataTo = to < last ? to : last;
+  const dataTo = to < last ? to : (from > last ? to : last);
   const elapsed = Math.max(1, diffDays(from, dataTo) + 1);
   const total = Math.max(1, diffDays(from, to) + 1);
   return { from, to, label, month, dataTo, elapsed, total, remaining: Math.max(0, total - elapsed), mode: month ? 'month' : p.mode };
@@ -107,13 +111,20 @@ A.byRA = function (L) {
   return out.sort((a, b) => b.sales - a.sales);
 };
 A.daily = function (L, from, to) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '') || from > to) return [];
   const m = group(L, l => l.d), out = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) out.push(Object.assign({ d, dow: pd(d).getDay() }, A.sum(m.get(d) || [])));
+  let guard = 0;
+  for (let d = from; d && d <= to && guard++ < 3660; d = addDays(d, 1)) out.push(Object.assign({ d, dow: pd(d).getDay() }, A.sum(m.get(d) || [])));
   return out;
 };
 A.heat = function (L) {
   const cell = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => new Set()));
-  for (const l of L) if (l.q > 0 && !A.isVoucher(l)) cell[pd(l.d).getDay()][l.h].add(l.inv);
+  for (const l of L) {
+    if (l.q > 0 && !A.isVoucher(l)) {
+      const dow = pd(l.d).getDay(), hr = (l.h >= 0 && l.h <= 23) ? l.h : 0;
+      if (dow >= 0 && dow <= 6) cell[dow][hr].add(l.inv);
+    }
+  }
   return cell.map(r => r.map(s => s.size));
 };
 A.byField = function (L, f, labelFn) {
@@ -179,11 +190,11 @@ A.insights = function (c) {
   const rs = ra.filter(x => x.trx >= 8);
   if (rs.length >= 2) {
     const lowU = rs.slice().sort((a, b) => a.upt - b.upt)[0];
-    if (lowU.upt < all.upt - 0.08) add('warn', `UPT <b>${lowU.ra}</b> ${fmt(lowU.upt, 2)}, di bawah rata-rata toko ${fmt(all.upt, 2)}. Coaching: tawarkan item pendamping (kaos kaki, topi, botol) sebelum ke kasir.`);
+    if (lowU.upt < all.upt - 0.08) add('warn', `UPT <b>${esc(lowU.ra)}</b> ${fmt(lowU.upt, 2)}, di bawah rata-rata toko ${fmt(all.upt, 2)}. Coaching: tawarkan item pendamping (kaos kaki, topi, botol) sebelum ke kasir.`);
     const lowA = rs.slice().sort((a, b) => a.atv - b.atv)[0];
-    if (lowA.atv < all.atv * .85) add('warn', `ATV/BS <b>${lowA.ra}</b> ${rpS(lowA.atv)}, jauh di bawah rata-rata toko ${rpS(all.atv)}. Coaching: arahkan ke produk bernilai lebih tinggi / bundling.`);
+    if (lowA.atv < all.atv * .85) add('warn', `ATV/BS <b>${esc(lowA.ra)}</b> ${rpS(lowA.atv)}, jauh di bawah rata-rata toko ${rpS(all.atv)}. Coaching: arahkan ke produk bernilai lebih tinggi / bundling.`);
     const top = rs[0];
-    add('ok', `Penjualan terbesar: <b>${top.ra}</b> (${rp(top.sales)}, ${pc(all.sales ? top.sales / all.sales * 100 : 0, 0)} kontribusi toko).`);
+    add('ok', `Penjualan terbesar: <b>${esc(top.ra)}</b> (${rp(top.sales)}, ${pc(all.sales ? top.sales / all.sales * 100 : 0, 0)} kontribusi toko).`);
   }
   if (all.discPct > 22) add('warn', `Rata-rata diskon ${pc(all.discPct)} dari harga normal. Cek apakah promo menggerus margin atau sudah sesuai strategi.`);
   if (all.retPct > 3) add('bad', `Nilai retur ${pc(all.retPct)} dari penjualan (${rp(all.retV)}). Telusuri alasan retur terbanyak.`);
