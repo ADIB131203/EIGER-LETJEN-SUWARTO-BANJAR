@@ -32,10 +32,21 @@ Stock.price = function () {
 };
 Stock.ckey = (model, color) => model + '|' + color;
 
-/* terjual per kunci warna pada periode aktif */
+/* terjual per kunci warna / generic pada periode aktif */
 Stock.soldByColor = function (L) {
   const m = {};
   for (const l of L) { if (l.q <= 0 || A.isVoucher(l)) continue; const p = P.parseName(l.nm); const k = Stock.ckey(p.model, p.color); m[k] = (m[k] || 0) + l.q; }
+  return m;
+};
+Stock.soldByGen = function (L) {
+  const items = Stock.build() || [];
+  const skuGen = new Map(items.map(x => [x.sku, x.gen]));
+  const m = {};
+  for (const l of L) {
+    if (l.q <= 0 || A.isVoucher(l)) continue;
+    const g = (l.sku && skuGen.get(l.sku)) || P.parseName(l.nm).model;
+    if (g) m[g] = (m[g] || 0) + l.q;
+  }
   return m;
 };
 
@@ -51,27 +62,39 @@ Stock.display = function () {
   const items = Stock.build();
   if (!items) return null;
   const chk = App.data.notes.disp || {};
-  const colors = new Map();
+  const gens = new Map(), colors = new Map();
   let exclCount = 0;
   for (const x of items) {
     if (Stock.isDispExcluded(x)) { exclCount++; continue; }
-    const k = Stock.ckey(x.model, x.color);
-    let c = colors.get(k);
-    if (!c) { c = { key: k, model: x.model, color: x.color, gen: x.gen, sa: 0, wh: 0, skus: [], cat: Stock.catOf(x), bins: {} }; colors.set(k, c); }
-    c.sa += x.sa; c.wh += x.wh; c.skus.push(x);
-    x.whb.forEach(([b, q]) => c.bins[b] = (c.bins[b] || 0) + q);
+    const gk = x.gen || x.model;
+    let g = gens.get(gk);
+    if (!g) {
+      g = { key: gk, gen: gk, model: x.model, colors: [], _cs: new Set(), sa: 0, wh: 0, skus: [], cat: Stock.catOf(x), bins: {} };
+      gens.set(gk, g);
+    }
+    g.sa += x.sa; g.wh += x.wh; g.skus.push(x);
+    if (x.color && !g._cs.has(x.color)) { g._cs.add(x.color); g.colors.push(x.color); }
+    x.whb.forEach(([b, q]) => g.bins[b] = (g.bins[b] || 0) + q);
+
+    const ck = Stock.ckey(x.model, x.color);
+    let c = colors.get(ck);
+    if (!c) { c = { key: ck, gen: gk, sa: 0, wh: 0 }; colors.set(ck, c); }
+    c.sa += x.sa; c.wh += x.wh;
   }
-  const arr = Array.from(colors.values());
-  const gens = new Map();
-  for (const c of arr) { const g = gens.get(c.gen) || { key: c.gen, shown: false, wouldShow: false }; g.shown = g.shown || c.sa > 0; g.wouldShow = g.wouldShow || c.sa > 0 || !!chk[c.key]; gens.set(c.gen, g); }
-  const miss = arr.filter(c => c.sa === 0 && c.wh > 0);
-  const shownColors = arr.filter(c => c.sa > 0).length, checked = miss.filter(c => chk[c.key]).length;
   const G = Array.from(gens.values());
+  const C = Array.from(colors.values());
+  const miss = G.filter(g => g.sa === 0 && g.wh > 0);
+  const shownGen = G.filter(g => g.sa > 0).length;
+  const checked = miss.filter(g => chk[g.key]).length;
+  const shownCol = C.filter(c => c.sa > 0).length;
+  const checkedCol = C.filter(c => c.sa === 0 && c.wh > 0 && chk[c.gen]).length;
   return {
-    colors: arr, miss, gens: G, exclCount,
-    genPct: G.length ? G.filter(g => g.shown).length / G.length * 100 : 0, colPct: arr.length ? shownColors / arr.length * 100 : 0,
-    genPct2: G.length ? G.filter(g => g.wouldShow).length / G.length * 100 : 0, colPct2: arr.length ? (shownColors + checked) / arr.length * 100 : 0,
-    checked, nGen: G.length, nCol: arr.length, shownCol: shownColors
+    gens: G, colors: C, miss, exclCount,
+    genPct: G.length ? shownGen / G.length * 100 : 0,
+    genPct2: G.length ? (shownGen + checked) / G.length * 100 : 0,
+    colPct: C.length ? shownCol / C.length * 100 : 0,
+    colPct2: C.length ? (shownCol + checkedCol) / C.length * 100 : 0,
+    checked, nGen: G.length, shownGen, nCol: C.length, shownCol
   };
 };
 
@@ -102,19 +125,19 @@ const binTxt = (a, n = 3) => a.slice().sort((x, y) => y[1] - x[1]).slice(0, n).m
 const needInv = () => empty('Belum ada data stok', 'Unggah file export inventory by bin dari sistem.', `<button class="btn" data-act="pick">${ic('upload')} Unggah file</button>`);
 const invStamp = () => App.data.inv ? `<span class="chip">Stok per ${fd(App.data.inv.at.slice(0, 10))} ${App.data.inv.at.slice(11)}</span>` : '';
 
-/* ---------- Kepatuhan display ---------- */
+/* ---------- Kepatuhan display (By Generic) ---------- */
 function dispTableHtml(D, vs) {
-  const c = A.ctx(), sold = c ? Stock.soldByColor(c.L) : {};
+  const c = A.ctx(), sold = c ? Stock.soldByGen(c.L) : {};
   let list = D.miss.map(x => Object.assign({ sold: sold[x.key] || 0 }, x));
   if (vs.cat) list = list.filter(x => x.cat === vs.cat);
   if (vs.sold) list = list.filter(x => x.sold > 0);
   const q = vs.q.trim().toLowerCase();
-  if (q) list = list.filter(x => (x.model + ' ' + x.color + ' ' + Object.keys(x.bins).join(' ')).toLowerCase().includes(q));
+  if (q) list = list.filter(x => (x.model + ' ' + x.gen + ' ' + x.colors.join(' ') + ' ' + Object.keys(x.bins).join(' ')).toLowerCase().includes(q));
   list.sort((a, b) => (b.sold - a.sold) || (b.wh - a.wh));
   const chk = App.data.notes.disp || {};
   return {
     n: list.length,
-    html: list.length ? `<div class="tbl-w"><table><thead><tr><th style="width:38px"></th><th>Produk</th><th>Kategori</th><th class="r">Terjual</th><th class="r">Gudang</th><th>Lokasi bin</th></tr></thead><tbody>${list.slice(0, vs.limit).map(x => `<tr><td><input type="checkbox" class="chk" ${chk[x.key] ? 'checked' : ''} data-chg="dispChk" data-k="${esc(x.key)}" aria-label="Sudah dipajang"></td><td><div class="pcell">${prodThumb(x.skus[0] && x.skus[0].sku, x.model, x.gen, false, x.color)}<div><b>${esc(x.model)}</b><div class="mut sm-t">${esc(x.color || '-')} · ${x.skus.length} ukuran</div></div></div></td><td class="mut sm-t">${esc(x.cat)}</td><td class="r">${x.sold ? `<span class="chip acc">${x.sold}</span>` : '-'}</td><td class="r b">${x.wh}</td><td class="sm-t">${binTxt(Object.entries(x.bins))}</td></tr>`).join('')}</tbody></table></div>
+    html: list.length ? `<div class="tbl-w"><table><thead><tr><th style="width:38px"></th><th>Produk (Generic)</th><th>Kategori</th><th class="r">Terjual</th><th class="r">Gudang</th><th>Lokasi bin</th></tr></thead><tbody>${list.slice(0, vs.limit).map(x => `<tr><td><input type="checkbox" class="chk" ${chk[x.key] ? 'checked' : ''} data-chg="dispChk" data-k="${esc(x.key)}" aria-label="Sudah dipajang"></td><td><div class="pcell">${prodThumb(x.skus[0] && x.skus[0].sku, x.model, x.gen, false, x.colors[0])}<div><b>${esc(x.model)}</b><div class="mut sm-t">${x.gen && x.gen !== x.model ? esc(x.gen) + ' · ' : ''}${x.colors.length ? esc(x.colors.slice(0, 3).join(', ')) + (x.colors.length > 3 ? ' +' + (x.colors.length - 3) : '') + ' · ' : ''}${x.skus.length} varian</div></div></div></td><td class="mut sm-t">${esc(x.cat)}</td><td class="r">${x.sold ? `<span class="chip acc">${x.sold}</span>` : '-'}</td><td class="r b">${x.wh}</td><td class="sm-t">${binTxt(Object.entries(x.bins))}</td></tr>`).join('')}</tbody></table></div>
       ${list.length > vs.limit ? `<div style="text-align:center;margin-top:12px"><button class="btn sec" data-act="dispMore">Tampilkan lebih banyak (${list.length - vs.limit})</button></div>` : ''}` : '<div class="empty">Tidak ada item yang cocok dengan filter.</div>'
   };
 }
@@ -127,15 +150,15 @@ App.views.display = {
     const tgt = App.cfg.dispTarget || 95;
     const cats = Array.from(new Set(D.miss.map(x => x.cat))).sort();
     const tbl = dispTableHtml(D, vs);
-    const need = Math.max(0, Math.ceil(tgt / 100 * D.nCol) - D.shownCol - D.checked);
-    const ring = (l, v, v2) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${pc(v2)}</div><div class="bar ${v2 >= tgt ? '' : 'acc'}" style="margin:8px 0 4px"><i style="width:${Math.min(100, v2)}%"></i></div><div class="s">Resmi ${pc(v)} · target ${tgt}% ${v2 >= tgt ? '<span class="chip ok">tercapai</span>' : ''}</div></div>`;
+    const need = Math.max(0, Math.ceil(tgt / 100 * D.nGen) - D.shownGen - D.checked);
+    const ring = (l, v, v2, showTgt = true) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${pc(v2)}</div><div class="bar ${!showTgt || v2 >= tgt ? '' : 'acc'}" style="margin:8px 0 4px"><i style="width:${Math.min(100, v2)}%"></i></div><div class="s">Resmi ${pc(v)}${showTgt ? ` · target ${tgt}% ${v2 >= tgt ? '<span class="chip ok">tercapai</span>' : ''}` : ' · referensi saja'}</div></div>`;
     return `<div class="stack">
       <div class="row sp"><div class="row">${invStamp()}</div><div class="row"><button class="btn sec sm" data-act="dispExcel">${ic('down')} Unduh daftar</button><button class="btn sm" data-act="pick">${ic('upload')} Unggah stok</button></div></div>
-      <div class="grid g3">${ring('By color (tiap warna wajib tampil)', D.colPct, D.colPct2)}${ring('By generic (per model)', D.genPct, D.genPct2)}
-        <div class="card kpi"><div class="l">Belum dipajang</div><div class="v">${fmt(D.miss.length)}</div><div class="s">warna stok gudang saja · ${need ? `butuh <b>${need}</b> lagi untuk ${tgt}%` : 'sudah memenuhi target'}</div></div></div>
-      <div class="note"><b>Aturan kepatuhan display:</b> Tidak semua ukuran wajib terpajang — cukup minimal 1 ukuran mewakili di sales area, namun <b>setiap warna wajib memiliki perwakilan</b>. Item non-display (${esc(App.cfg.dispExcl || DEF_CFG.dispExcl)}) dikecualikan otomatis${D.exclCount ? ` (<b>${fmt(D.exclCount)}</b> SKU dikecualikan)` : ''} dan bisa diubah di <a href="#/settings">Pengaturan</a>.</div>
-      <div class="card"><div class="row sp"><h3 style="margin:0">Daftar belum dipajang <small id="dispCnt">${fmt(tbl.n)} item · yang pernah terjual diprioritaskan</small></h3></div>
-        <div class="row" style="margin:12px 0"><input class="in grow" id="dispQ" style="min-width:180px" placeholder="Cari produk atau bin…" value="${esc(vs.q)}" data-inp="dispQ"><select class="in" style="width:auto" data-chg="dispCat" aria-label="Kategori"><option value="">Semua kategori</option>${cats.map(k => `<option ${k === vs.cat ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>
+      <div class="grid g3">${ring('By generic (utama · per artikel)', D.genPct, D.genPct2, true)}${ring('By color (info tambahan)', D.colPct, D.colPct2, false)}
+        <div class="card kpi"><div class="l">Belum dipajang</div><div class="v">${fmt(D.miss.length)}</div><div class="s">generic di gudang saja · ${need ? `butuh <b>${need}</b> lagi untuk ${tgt}%` : 'sudah memenuhi target'}</div></div></div>
+      <div class="note"><b>Aturan kepatuhan display (By Generic):</b> Cukup minimal <b>1 perwakilan (1 warna &amp; 1 ukuran)</b> dari setiap generic/artikel terpajang di sales area — tidak perlu semua warna atau semua ukuran dipajang. Item non-display (${esc(App.cfg.dispExcl || DEF_CFG.dispExcl)}) dikecualikan otomatis${D.exclCount ? ` (<b>${fmt(D.exclCount)}</b> SKU dikecualikan)` : ''} dan bisa diubah di <a href="#/settings">Pengaturan</a>.</div>
+      <div class="card"><div class="row sp"><h3 style="margin:0">Daftar generic belum dipajang <small id="dispCnt">${fmt(tbl.n)} generic · yang pernah terjual diprioritaskan</small></h3></div>
+        <div class="row" style="margin:12px 0"><input class="in grow" id="dispQ" style="min-width:180px" placeholder="Cari produk, generic, warna, atau bin…" value="${esc(vs.q)}" data-inp="dispQ"><select class="in" style="width:auto" data-chg="dispCat" aria-label="Kategori"><option value="">Semua kategori</option>${cats.map(k => `<option ${k === vs.cat ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>
         <label class="row sm-t" style="gap:6px"><input type="checkbox" class="chk" ${vs.sold ? 'checked' : ''} data-chg="dispSold"> Yang terjual saja</label></div>
         <div id="dispList">${tbl.html}</div></div></div>`;
   }
@@ -143,7 +166,7 @@ App.views.display = {
 App.acts.dispQ = el => {
   App.vs.display.q = el.value; App.vs.display.limit = 60;
   const D = Stock.display(), w = $('#dispList'), c = $('#dispCnt');
-  if (D && w) { const t = dispTableHtml(D, App.vs.display); w.innerHTML = t.html; if (c) c.textContent = `${fmt(t.n)} item · yang pernah terjual diprioritaskan`; }
+  if (D && w) { const t = dispTableHtml(D, App.vs.display); w.innerHTML = t.html; if (c) c.textContent = `${fmt(t.n)} generic · yang pernah terjual diprioritaskan`; }
   else App.render();
 };
 App.acts.dispCat = el => { App.vs.display.cat = el.value; App.vs.display.limit = 60; App.render(); };
@@ -156,10 +179,10 @@ App.acts.dispChk = el => {
 };
 App.acts.dispExcel = () => {
   const D = Stock.display(); if (!D) return;
-  const c = A.ctx(), sold = c ? Stock.soldByColor(c.L) : {}, chk = App.data.notes.disp || {};
-  const rows = [['Produk', 'Warna', 'Kategori', 'Jumlah ukuran', 'Terjual (periode)', 'Qty gudang', 'Lokasi bin', 'Sudah dipajang']].concat(
-    D.miss.slice().sort((a, b) => ((sold[b.key] || 0) - (sold[a.key] || 0)) || b.wh - a.wh).map(x => [x.model, x.color, x.cat, x.skus.length, sold[x.key] || 0, x.wh, Object.entries(x.bins).map(([b, q]) => `${b}(${q})`).join(', '), chk[x.key] ? 'Ya' : '']));
-  exportXlsx([{ name: 'Belum dipajang', rows, widths: [38, 12, 16, 10, 12, 10, 44, 12] }], `Belum-dipajang_${ymd(new Date())}.xlsx`);
+  const c = A.ctx(), sold = c ? Stock.soldByGen(c.L) : {}, chk = App.data.notes.disp || {};
+  const rows = [['Generic', 'Produk', 'Warna tersedia', 'Kategori', 'Jumlah varian', 'Terjual (periode)', 'Qty gudang', 'Lokasi bin', 'Sudah dipajang']].concat(
+    D.miss.slice().sort((a, b) => ((sold[b.key] || 0) - (sold[a.key] || 0)) || b.wh - a.wh).map(x => [x.gen, x.model, x.colors.join(', '), x.cat, x.skus.length, sold[x.key] || 0, x.wh, Object.entries(x.bins).map(([b, q]) => `${b}(${q})`).join(', '), chk[x.key] ? 'Ya' : '']));
+  exportXlsx([{ name: 'Belum dipajang (Generic)', rows, widths: [16, 38, 22, 16, 12, 14, 10, 44, 14] }], `Belum-dipajang-Generic_${ymd(new Date())}.xlsx`);
 };
 
 /* ---------- Isi ulang & stok ---------- */

@@ -20,7 +20,7 @@ Aplikasi web operasional harian Store Head yang bekerja **100% di browser (offli
    - Desain poster **Story WA (9:16 · 1080×1920)** dan **Feed (1:1 · 1080×1080)** untuk **1 Produk** maupun **Katalog 4 Produk (Grid 2×2)** — langsung unduh PNG HD + salin caption WA.
    - Manajemen **Promo Berjalan** (Diskon %, Potongan Rp, Harga Spesial, Label Khusus) dan **pencocokan otomatis Excel Promo HO × Inventory Toko**.
 5. **Stok, Kepatuhan Display & Cek Produk**
-   - **Kepatuhan Display** (*By color* wajib tiap warna terwakili minimal 1 ukuran, *By generic* per model), otomatis mengecualikan *Eigerindo Voucher, Eco Friendly Shopping Bag, dan Drawstring Bags* (dapat diubah di Pengaturan).
+   - **Kepatuhan Display** (*By generic*: cukup minimal 1 perwakilan warna & ukuran dari tiap generic/artikel terpajang di sales area), otomatis mengecualikan *Eigerindo Voucher, Eco Friendly Shopping Bag, dan Drawstring Bags* (dapat diubah di Pengaturan).
    - **Isi Ulang Display (Refill)**, daftar habis & *slow-moving*, serta **Cek Produk + Scan Barcode** dengan foto produk & pintasan buat Story WA.
 6. **Blind Counting & Berita Acara (`REG-FRM-35`)**
    - Format resmi **BA Blind Counting `REG-FRM-35`** (A. Barang Minus & B. Barang Plus, 4 kolom tanda tangan, catatan berjenjang Rp5jt/Rp10jt/Rp15jt), pilihan item *Masuk BA*, cetak A4, dan ekspor Excel 3 sheet (`BA BC`, `Rincian`, `Ringkasan`).

@@ -75,9 +75,9 @@ App.views.home = {
           if (fl.refill.length) acts.push({ href: '#/restock', cls: emptyDisp ? 'bad' : 'warn', t: `${fmt(fl.refill.length)} produk laku perlu diisi ke display`, s: emptyDisp ? `${fmt(emptyDisp)} di antaranya kosong di sales area padahal ada di gudang` : 'Stok display menipis di bawah kebutuhan harian' });
           const dp = Stock.display();
           const tgt = App.cfg.dispTarget || 95;
-          if (dp && dp.colPct2 < tgt) {
-            const need = Math.max(0, Math.ceil(tgt / 100 * dp.nCol) - dp.shownCol - dp.checked);
-            acts.push({ href: '#/display', cls: 'warn', t: `Kepatuhan display ${pc(dp.colPct2)} (target ${tgt}%)`, s: `Pajang ${fmt(need)} warna lagi dari gudang untuk mencapai target` });
+          if (dp && dp.genPct2 < tgt) {
+            const need = Math.max(0, Math.ceil(tgt / 100 * dp.nGen) - dp.shownGen - dp.checked);
+            acts.push({ href: '#/display', cls: 'warn', t: `Kepatuhan display ${pc(dp.genPct2)} (target ${tgt}%)`, s: `Pajang ${fmt(need)} generic lagi dari gudang untuk mencapai target` });
           }
         }
         const actPromos = typeof Promo !== 'undefined' ? Promo.activeList() : [];

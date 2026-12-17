@@ -98,7 +98,7 @@ const IDB = {
 
 const DEF_CFG = {
   store: '', storeFull: '', site: '', head: '',
-  mgr: '', witness: '', wa: '', formNo: 'REG-FRM-35', formRev: '0',
+  mgr: '', regHead: '', depHead: '', witness: '', wa: '', formNo: 'REG-FRM-35', formRev: '0',
   excl: 'PAPER BAG, PACKING WAB', dispExcl: 'VOUCHER, ECO FRIENDLY SHOPPING BAG, DRAWSTRING BAG, DRAWSTING BAG', dispTarget: 95, coverDays: 14, theme: 'auto', umk: 0
 };
 

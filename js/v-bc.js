@@ -96,6 +96,225 @@ App.acts.bcInBA = el => {
 App.acts.baKind = el => { App.vs.bc.ba.kind = el.value; };
 App.acts.baDate = el => { App.vs.bc.ba.date = el.value; };
 
+/* ---------- Generator Excel .xlsx berformat lengkap (OOXML + styling, warna, border, freeze pane) ---------- */
+function bcZipBytes(files) {
+  const enc = new TextEncoder();
+  const crc = b => {
+    let c = 0xffffffff;
+    for (let i = 0; i < b.length; i++) {
+      c ^= b[i];
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const parts = [], central = [];
+  let off = 0;
+  for (const f of files) {
+    const nb = enc.encode(f.name), db = enc.encode(f.text), c = crc(db);
+    const lh = new Uint8Array(30 + nb.length), lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true);
+    lv.setUint32(14, c, true); lv.setUint32(18, db.length, true); lv.setUint32(22, db.length, true);
+    lv.setUint16(26, nb.length, true); lh.set(nb, 30);
+    parts.push(lh, db);
+
+    const ch = new Uint8Array(46 + nb.length), cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint32(16, c, true); cv.setUint32(20, db.length, true); cv.setUint32(24, db.length, true);
+    cv.setUint16(28, nb.length, true); cv.setUint32(42, off, true); ch.set(nb, 46);
+    central.push(ch);
+    off += lh.length + db.length;
+  }
+  const cSize = central.reduce((t, a) => t + a.length, 0);
+  const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cSize, true); ev.setUint32(16, off, true);
+  return new Blob([...parts, ...central, eocd], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+function bcExportStyledXlsx(sheets, filename) {
+  const xe = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const colName = n => { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const dateSerial = dStr => {
+    const d = pd(dStr);
+    if (isNaN(d)) return null;
+    return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 864e5);
+  };
+
+  /* Style registry:
+     0: default
+     1: bold
+     2: title 13pt bold center middle wrap (bordered)
+     3: logo 12pt bold center middle (bordered)
+     4: header gray #F2F2F2 bold center middle wrap (bordered)
+     5: header gray #F2F2F2 bold left middle (bordered)
+     6: section minus #FCE4E4 bold left (bordered)
+     7: section plus #E3F4E8 bold left (bordered)
+     8: data text left middle wrap (bordered)
+     9: data text center middle (bordered)
+     10: data num #,##0_);[RED](#,##0) right (bordered)
+     11: subtotal text #F2F2F2 bold left (bordered)
+     12: subtotal num #F2F2F2 bold #,##0_);[RED](#,##0) right (bordered)
+     13: total text #D9D9D9 bold left (bordered)
+     14: total num #D9D9D9 bold #,##0_);[RED](#,##0) right (bordered)
+     15: date D MMM YYYY center (bordered)
+     16: percent 0.0% right (bordered)
+     17: intro wrap left top
+     18: center plain (sig)
+     19: center bold (sig name)
+     20: footnote 9pt
+     21: kop label left (bordered)
+     22: kop val bold left (bordered)
+     23: sheet title 12pt bold
+     24: sheet sub 10pt italic
+  */
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="3">
+    <numFmt numFmtId="164" formatCode="#,##0_);[RED](#,##0)"/>
+    <numFmt numFmtId="165" formatCode="D MMM YYYY"/>
+    <numFmt numFmtId="166" formatCode="0.0%"/>
+  </numFmts>
+  <fonts count="6">
+    <font><sz val="10"/><name val="Arial"/></font>
+    <font><b/><sz val="10"/><name val="Arial"/></font>
+    <font><b/><sz val="13"/><name val="Arial"/></font>
+    <font><b/><sz val="12"/><name val="Arial"/></font>
+    <font><sz val="9"/><name val="Arial"/></font>
+    <font><i/><sz val="9.5"/><color rgb="FF555555"/><name val="Arial"/></font>
+  </fonts>
+  <fills count="6">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFCE4E4"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE3F4E8"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FF333333"/></left>
+      <right style="thin"><color rgb="FF333333"/></right>
+      <top style="thin"><color rgb="FF333333"/></top>
+      <bottom style="thin"><color rgb="FF333333"/></bottom>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="25">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+    <xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+    <xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  </cellXfs>
+</styleSheet>`;
+
+  const files = [
+    {
+      name: '[Content_Types].xml',
+      text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  ${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}
+</Types>`
+    },
+    {
+      name: '_rels/.rels',
+      text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`
+    },
+    {
+      name: 'xl/workbook.xml',
+      text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>${sheets.map((s, i) => `<sheet name="${xe(s.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>
+</workbook>`
+    },
+    {
+      name: 'xl/_rels/workbook.xml.rels',
+      text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}
+  <Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`
+    },
+    { name: 'xl/styles.xml', text: stylesXml }
+  ];
+
+  sheets.forEach((sh, si) => {
+    const colsXml = sh.widths ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+    const viewXml = sh.freeze ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+    let rowsXml = '';
+    sh.rows.forEach((row, ri) => {
+      const rNum = ri + 1;
+      const ht = sh.heights && sh.heights[rNum] ? ` ht="${sh.heights[rNum]}" customHeight="1"` : '';
+      let cXml = '';
+      row.forEach((cell, ci) => {
+        if (cell === null || cell === undefined) return;
+        const ref = colName(ci + 1) + rNum;
+        if (typeof cell === 'object') {
+          const s = cell.s != null ? ` s="${cell.s}"` : '';
+          if (cell.f) {
+            const vTag = cell.v != null ? `<v>${cell.v}</v>` : '';
+            cXml += `<c r="${ref}"${s}><f>${xe(cell.f)}</f>${vTag}</c>`;
+          } else if (cell.d) {
+            const ser = dateSerial(cell.d);
+            if (ser != null) cXml += `<c r="${ref}"${s}><v>${ser}</v></c>`;
+            else cXml += `<c r="${ref}" t="inlineStr"${s}><is><t>${xe(cell.d)}</t></is></c>`;
+          } else if (typeof cell.v === 'number') {
+            cXml += `<c r="${ref}"${s}><v>${isFinite(cell.v) ? cell.v : 0}</v></c>`;
+          } else {
+            cXml += `<c r="${ref}" t="inlineStr"${s}><is><t>${xe(cell.v)}</t></is></c>`;
+          }
+        } else if (typeof cell === 'number') {
+          cXml += `<c r="${ref}"><v>${isFinite(cell) ? cell : 0}</v></c>`;
+        } else if (cell !== '') {
+          cXml += `<c r="${ref}" t="inlineStr"><is><t>${xe(cell)}</t></is></c>`;
+        }
+      });
+      if (cXml || ht) rowsXml += `<row r="${rNum}"${ht}>${cXml}</row>`;
+    });
+    const mergesXml = sh.merges && sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+    const afXml = sh.autofilter ? `<autoFilter ref="${sh.autofilter}"/>` : '';
+    const pageXml = sh.fitA4 ? `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` : '';
+    const psXml = sh.fitA4 ? `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>` : '';
+    files.push({
+      name: `xl/worksheets/sheet${si + 1}.xml`,
+      text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  ${pageXml}${viewXml}${colsXml}<sheetData>${rowsXml}</sheetData>${afXml}${mergesXml}${psXml}
+</worksheet>`
+    });
+  });
+
+  download(bcZipBytes(files), filename);
+}
+
 /* ---------- Unduh Excel BA 3 Sheet sesuai template resmi REG-FRM-35 ---------- */
 App.acts.bcExcel = () => {
   const vs = App.vs.bc || {}, p = App.data.bc[vs.period];
@@ -104,139 +323,149 @@ App.acts.bcExcel = () => {
   const pr = bcPeriodRange(p);
   const storeName = c.storeFull || c.store || 'Toko EIGER';
   const dt = ba.date || ymd(new Date()), dObj = pd(dt);
-  const dateShort = `${dObj.getDate()} ${BLS[dObj.getMonth()]} ${dObj.getFullYear()}`;
   const isAkhir = (ba.kind || 'akhir') === 'akhir';
   const formNo = c.formNo || 'REG-FRM-35', formRev = c.formRev != null && c.formRev !== '' ? c.formRev : '0';
+  const C = (v, s) => ({ v, s });
+  const F = (f, v, s) => ({ f, v, s });
+  const D = (d, s) => ({ d, s });
 
   /* Sheet 1: BA BC <BULAN TAHUN> */
-  const s1 = [], m1 = [];
-  const intro = `Pada hari ini ${fdl(dt)} terdapat selisih stock pada pelaksanaan blind counting ${storeName} periode ${pr.label} (${pr.span}) dengan nominal selisih bersih mencapai ${rpBA(a.baNet)}, terdiri dari barang plus ${fmt(a.baQp)} pcs senilai ${rpBA(a.baVp)} dan barang minus ${fmt(Math.abs(a.baQm))} pcs senilai ${rpBA(a.baVm)}.`;
-  s1.push(['EIGERINDO MPI', '', 'BERITA ACARA SELISIH STOCK BLIND COUNTING', '', '', '', '', 'Form No', formNo]);
-  s1.push(['', '', '', '', '', '', '', 'Revision', Number(formRev) || 0]);
-  s1.push(['', '', '', '', '', '', '', 'Date', dateShort]);
+  const s1 = [], m1 = [], h1 = { 1: 20, 2: 20, 3: 20, 8: 46, 11: 22, 12: 20, 13: 22 };
+  const dtStr = `${HARI[dObj.getDay()]}, tanggal ${dObj.getDate()} ${BLN[dObj.getMonth()]} ${dObj.getFullYear()}`;
+  const intro = `Pada hari ini ${dtStr} terdapat selisih stock pada pelaksanaan blind counting ${storeName} periode ${pr.label} (${pr.span}) dengan nominal selisih bersih mencapai ${rpBA(a.baNet)}, terdiri dari barang plus ${fmt(a.baQp)} pcs senilai ${rpBA(a.baVp)} dan barang minus ${fmt(Math.abs(a.baQm))} pcs senilai ${rpBA(a.baVm)}.`;
+  s1.push([C('EIGERINDO MPI', 3), C('', 3), C('BERITA ACARA SELISIH STOCK BLIND COUNTING', 2), C('', 2), C('', 2), C('', 2), C('', 2), C('Form No', 21), C(formNo, 22)]);
+  s1.push([C('', 3), C('', 3), C('', 2), C('', 2), C('', 2), C('', 2), C('', 2), C('Revision', 21), C(Number(formRev) || 0, 21)]);
+  s1.push([C('', 3), C('', 3), C('', 2), C('', 2), C('', 2), C('', 2), C('', 2), C('Date', 21), D(dt, 15)]);
   s1.push([]);
-  s1.push(['Perihal berita acara:', '', `${isAkhir ? '☐' : '☑'}  Selisih stock di bulan berjalan`]);
-  s1.push(['', '', `${isAkhir ? '☑' : '☐'}  Penyelesaian selisih stock (akhir periode)`]);
+  s1.push([C('Perihal berita acara:', 0), '', C(`${isAkhir ? '☐' : '☑'}  Selisih stock di bulan berjalan`, 0)]);
+  s1.push(['', '', C(`${isAkhir ? '☑' : '☐'}  Penyelesaian selisih stock (akhir periode)`, 0)]);
   s1.push([]);
-  s1.push([intro]);
-  s1.push(['Adapun detail selisih stock tersebut serta keterangan penyebab/penyelesaian selisih stock adalah sebagai berikut:']);
+  s1.push([C(intro, 17)]);
+  s1.push([C('Adapun detail selisih stock tersebut serta keterangan penyebab/penyelesaian selisih stock adalah sebagai berikut:', 0)]);
   s1.push([]);
-  s1.push(['No', 'SKU', 'Nama Produk', 'Selisih (pcs)', '', '', 'Nominal', 'Penyebab/Penyelesaian Selisih*', '']);
-  s1.push(['', '', '', 'Fisik', 'CARE', 'Gap Qty', '', '', '']);
+  s1.push([C('No', 4), C('SKU', 4), C('Nama Produk', 4), C('Selisih (pcs)', 4), C('', 4), C('', 4), C('Nominal', 4), C('Penyebab/Penyelesaian Selisih*', 4), C('', 4)]);
+  s1.push([C('', 4), C('', 4), C('', 4), C('Fisik', 4), C('CARE', 4), C('Gap Qty', 4), C('', 4), C('', 4), C('', 4)]);
   m1.push('A1:B3', 'C1:G3', 'A8:I8', 'A9:I9', 'A11:A12', 'B11:B12', 'C11:C12', 'D11:F11', 'G11:G12', 'H11:I12');
 
   let no = 1;
   const rSecM = s1.length + 1;
-  s1.push(['A. BARANG MINUS (fisik kurang dari CARE)']);
+  s1.push([C('A. BARANG MINUS (fisik kurang dari CARE)', 6), C('', 6), C('', 6), C('', 6), C('', 6), C('', 6), C('', 6), C('', 6), C('', 6)]);
   m1.push(`A${rSecM}:I${rSecM}`);
   const mStart = s1.length + 1;
   a.baMinus.forEach(r => {
     const rn = s1.length + 1;
-    s1.push([no++, r.sku, bcName(r.sku) || r.cat || '-', r.cnt, r.exp, r.qd, { t: 'n', v: Math.round(r.diff), z: '#,##0;(#,##0);"-"' }, bcNote(r), '']);
+    s1.push([C(no++, 9), C(r.sku, 9), C(bcName(r.sku) || '', 8), C(r.cnt, 10), C(r.exp, 10), C(r.qd, 10), C(Math.round(r.diff), 10), C(bcNote(r), 8), C('', 8)]);
     m1.push(`H${rn}:I${rn}`);
   });
   const mEnd = s1.length;
   const rSubM = s1.length + 1;
+  const mFis = sum(a.baMinus, r => r.cnt), mCar = sum(a.baMinus, r => r.exp);
   s1.push([
-    'Subtotal barang minus', '', '',
-    a.baMinus.length ? { t: 'n', f: `SUM(D${mStart}:D${mEnd})` } : 0,
-    a.baMinus.length ? { t: 'n', f: `SUM(E${mStart}:E${mEnd})` } : 0,
-    a.baMinus.length ? { t: 'n', f: `SUM(F${mStart}:F${mEnd})` } : 0,
-    a.baMinus.length ? { t: 'n', f: `SUM(G${mStart}:G${mEnd})` } : 0,
-    `${a.baMinus.length} baris`, ''
+    C('Subtotal barang minus', 11), C('', 11), C('', 11),
+    a.baMinus.length ? F(`SUM(D${mStart}:D${mEnd})`, mFis, 12) : C(0, 12),
+    a.baMinus.length ? F(`SUM(E${mStart}:E${mEnd})`, mCar, 12) : C(0, 12),
+    a.baMinus.length ? F(`SUM(F${mStart}:F${mEnd})`, a.baQm, 12) : C(0, 12),
+    a.baMinus.length ? F(`SUM(G${mStart}:G${mEnd})`, Math.round(a.baVm), 12) : C(0, 12),
+    C(`${a.baMinus.length} baris`, 11), C('', 11)
   ]);
   m1.push(`A${rSubM}:C${rSubM}`, `H${rSubM}:I${rSubM}`);
 
   const rSecP = s1.length + 1;
-  s1.push(['B. BARANG PLUS (fisik lebih dari CARE)']);
+  h1[rSecP] = 22;
+  s1.push([C('B. BARANG PLUS (fisik lebih dari CARE)', 7), C('', 7), C('', 7), C('', 7), C('', 7), C('', 7), C('', 7), C('', 7), C('', 7)]);
   m1.push(`A${rSecP}:I${rSecP}`);
   const pStart = s1.length + 1;
   a.baPlus.forEach(r => {
     const rn = s1.length + 1;
-    s1.push([no++, r.sku, bcName(r.sku) || r.cat || '-', r.cnt, r.exp, r.qd, { t: 'n', v: Math.round(r.diff), z: '#,##0;(#,##0);"-"' }, bcNote(r), '']);
+    s1.push([C(no++, 9), C(r.sku, 9), C(bcName(r.sku) || '', 8), C(r.cnt, 10), C(r.exp, 10), C(r.qd, 10), C(Math.round(r.diff), 10), C(bcNote(r), 8), C('', 8)]);
     m1.push(`H${rn}:I${rn}`);
   });
   const pEnd = s1.length;
   const rSubP = s1.length + 1;
+  const pFis = sum(a.baPlus, r => r.cnt), pCar = sum(a.baPlus, r => r.exp);
   s1.push([
-    'Subtotal barang plus', '', '',
-    a.baPlus.length ? { t: 'n', f: `SUM(D${pStart}:D${pEnd})` } : 0,
-    a.baPlus.length ? { t: 'n', f: `SUM(E${pStart}:E${pEnd})` } : 0,
-    a.baPlus.length ? { t: 'n', f: `SUM(F${pStart}:F${pEnd})` } : 0,
-    a.baPlus.length ? { t: 'n', f: `SUM(G${pStart}:G${pEnd})` } : 0,
-    `${a.baPlus.length} baris`, ''
+    C('Subtotal barang plus', 11), C('', 11), C('', 11),
+    a.baPlus.length ? F(`SUM(D${pStart}:D${pEnd})`, pFis, 12) : C(0, 12),
+    a.baPlus.length ? F(`SUM(E${pStart}:E${pEnd})`, pCar, 12) : C(0, 12),
+    a.baPlus.length ? F(`SUM(F${pStart}:F${pEnd})`, a.baQp, 12) : C(0, 12),
+    a.baPlus.length ? F(`SUM(G${pStart}:G${pEnd})`, Math.round(a.baVp), 12) : C(0, 12),
+    C(`${a.baPlus.length} baris`, 11), C('', 11)
   ]);
   m1.push(`A${rSubP}:C${rSubP}`, `H${rSubP}:I${rSubP}`);
 
   const rTot = s1.length + 1;
+  h1[rTot] = 22;
   s1.push([
-    'Total Selisih', '', '',
-    { t: 'n', f: `D${rSubM}+D${rSubP}` },
-    { t: 'n', f: `E${rSubM}+E${rSubP}` },
-    { t: 'n', f: `F${rSubM}+F${rSubP}` },
-    { t: 'n', f: `G${rSubM}+G${rSubP}` },
-    `${a.baRows.length} baris`, ''
+    C('Total Selisih', 13), C('', 13), C('', 13),
+    F(`D${rSubM}+D${rSubP}`, mFis + pFis, 14),
+    F(`E${rSubM}+E${rSubP}`, mCar + pCar, 14),
+    F(`F${rSubM}+F${rSubP}`, a.baQm + a.baQp, 14),
+    F(`G${rSubM}+G${rSubP}`, Math.round(a.baNet), 14),
+    C(`${a.baRows.length} baris`, 13), C('', 13)
   ]);
   m1.push(`A${rTot}:C${rTot}`, `H${rTot}:I${rTot}`);
 
   s1.push([], []);
   const rSigH = s1.length + 1;
-  s1.push(['Dibuat oleh', '', 'Diperiksa oleh', 'Disetujui oleh**']);
+  s1.push([C('Dibuat oleh', 18), '', C('Diperiksa oleh', 18), C('Disetujui oleh**', 18)]);
   m1.push(`A${rSigH}:B${rSigH}`, `D${rSigH}:I${rSigH}`);
   s1.push([], [], [], []);
   const rSigN = s1.length + 1;
-  s1.push([`(${(c.head || '____________________').toUpperCase()})`, '', `(${c.mgr ? c.mgr.toUpperCase() : '____________________'})`, '(____________________)', '', '', '(____________________)', '', '']);
+  const sigName = v => `(${v ? String(v).trim().toUpperCase() : '____________________'})`;
+  s1.push([C(sigName(c.head), 19), '', C(sigName(c.mgr), 19), C(sigName(c.regHead), 19), '', '', C(sigName(c.depHead), 19), '', '']);
   const rSigT = s1.length + 1;
-  s1.push(['Store Head', '', 'Head of Branch', 'Head of Regional Dept.', '', '', 'Deputy Head of Retail & Sales Div.', '', '']);
+  s1.push([C('Store Head', 18), '', C('Head of Branch', 18), C('Head of Regional Dept.', 18), '', '', C('Deputy Head of Retail & Sales Div.', 18), '', '']);
   m1.push(`A${rSigN}:B${rSigN}`, `D${rSigN}:F${rSigN}`, `G${rSigN}:H${rSigN}`, `A${rSigT}:B${rSigT}`, `D${rSigT}:F${rSigT}`, `G${rSigT}:H${rSigT}`);
   s1.push([]);
-  s1.push(['* Penyebab selisih diisi untuk Berita Acara selisih stock di bulan berjalan. Penyelesaian selisih diisi untuk Berita Acara penyelesaian selisih stock (akhir periode)']);
-  s1.push(['** Persetujuan sesuai dengan nominal selisih:']);
-  s1.push(['   - Selisih Rp5.000.000 persetujuan oleh Head of Branch, Head of Regional Dept.']);
-  s1.push(['   - Selisih Rp10.000.000 persetujuan oleh Head of Branch, Head of Regional Dept., Deputy Head of R&S Division']);
-  s1.push(['   - Selisih Rp15.000.000 persetujuan oleh Head of Branch, Head of Regional Dept., Deputy Head of R&S Division, Head of R&S Division']);
+  s1.push([C('* Penyebab selisih diisi untuk Berita Acara selisih stock di bulan berjalan. Penyelesaian selisih diisi untuk Berita Acara penyelesaian selisih stock (akhir periode)', 20)]);
+  s1.push([C('** Persetujuan sesuai dengan nominal selisih:', 20)]);
+  s1.push([C('   - Selisih Rp5.000.000 persetujuan oleh Head of Branch, Head of Regional Dept.', 20)]);
+  s1.push([C('   - Selisih Rp10.000.000 persetujuan oleh Head of Branch, Head of Regional Dept., Deputy Head of R&S Division', 20)]);
+  s1.push([C('   - Selisih Rp15.000.000 persetujuan oleh Head of Branch, Head of Regional Dept., Deputy Head of R&S Division, Head of R&S Division', 20)]);
 
   /* Sheet 2: Rincian */
   const s2 = [
-    [`RINCIAN SELISIH BLIND COUNTING — ${pr.upper}`],
-    [`${storeName} · periode ${p.id} · ${pr.span}${p.file ? ' · sumber ' + p.file : ''}`],
-    ['No', 'Tanggal BC', 'Blind Counting ID', 'Bin', 'Kategori', 'SKU', 'Nama Produk', 'CARE', 'Fisik', 'Gap Qty', 'Nominal', 'Jenis', 'Status Issue', 'Investigasi', 'Masuk BA', 'Keterangan']
+    [C(`RINCIAN SELISIH BLIND COUNTING — ${pr.upper}`, 23)],
+    [C(`${storeName} · periode ${p.id} · ${pr.span}${p.file ? ' · sumber ' + p.file : ''}`, 24)],
+    ['No', 'Tanggal BC', 'Blind Counting ID', 'Bin', 'Kategori', 'SKU', 'Nama Produk', 'CARE', 'Fisik', 'Gap Qty', 'Nominal', 'Jenis', 'Status Issue', 'Investigasi', 'Masuk BA', 'Keterangan'].map(t => C(t, 4))
   ];
   const sortedR = a.rows.slice().sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : (x.bc < y.bc ? -1 : 1)));
   sortedR.forEach((r, i) => {
-    s2.push([i + 1, fd(r.d), r.bc, r.bin, r.cat, r.sku, bcName(r.sku) || r.cat || '-', r.exp, r.cnt, r.qd, { t: 'n', v: Math.round(r.diff), z: '#,##0;(#,##0);"-"' }, r.s > 0 ? 'Plus' : 'Minus', r.iss || '-', r.is || '-', r.inBA ? 'Ya' : 'Tidak', bcNote(r)]);
+    s2.push([C(i + 1, 9), D(r.d, 15), C(r.bc, 9), C(r.bin, 8), C(r.cat, 8), C(r.sku, 9), C(bcName(r.sku) || '', 8), C(r.exp, 10), C(r.cnt, 10), C(r.qd, 10), C(Math.round(r.diff), 10), C(r.s > 0 ? 'Plus' : 'Minus', 9), C(r.iss || '-', 9), C(r.is || '-', 9), C(r.inBA ? 'Ya' : 'Tidak', 9), C(bcNote(r), 8)]);
   });
   const r2End = s2.length;
   s2.push([
-    'TOTAL', '', '', '', '', '', '',
-    sortedR.length ? { t: 'n', f: `SUM(H4:H${r2End})` } : 0,
-    sortedR.length ? { t: 'n', f: `SUM(I4:I${r2End})` } : 0,
-    sortedR.length ? { t: 'n', f: `SUM(J4:J${r2End})` } : 0,
-    sortedR.length ? { t: 'n', f: `SUM(K4:K${r2End})` } : 0
+    C('TOTAL', 13), C('', 13), C('', 13), C('', 13), C('', 13), C('', 13), C('', 13),
+    sortedR.length ? F(`SUM(H4:H${r2End})`, sum(sortedR, r => r.exp), 14) : C(0, 14),
+    sortedR.length ? F(`SUM(I4:I${r2End})`, sum(sortedR, r => r.cnt), 14) : C(0, 14),
+    sortedR.length ? F(`SUM(J4:J${r2End})`, sum(sortedR, r => r.qd), 14) : C(0, 14),
+    sortedR.length ? F(`SUM(K4:K${r2End})`, Math.round(sum(sortedR, r => r.diff)), 14) : C(0, 14),
+    C('', 13), C('', 13), C('', 13), C('', 13), C('', 13)
   ]);
   const m2 = ['A1:P1', 'A2:P2', `A${r2End + 1}:G${r2End + 1}`];
 
   /* Sheet 3: Ringkasan */
+  const baNoteLbl = a.baRows.length === a.rows.length ? 'Selisih bersih masuk BA (seluruh selisih)' : `Selisih bersih masuk BA (${a.baRows.length} dari ${a.rows.length} baris)`;
   const s3 = [
-    [`RINGKASAN BLIND COUNTING — ${pr.upper}`],
-    [`${storeName} · ${pr.span}`],
+    [C(`RINGKASAN BLIND COUNTING — ${pr.upper}`, 23)],
+    [C(`${storeName} · ${pr.span}`, 24)],
     [],
-    ['Indikator', '', 'Nilai'],
-    ['Sesi blind counting', '', p.sessions],
-    ['Baris SKU-bin dihitung', '', p.lines],
-    ['Baris sesuai (matched)', '', p.matched],
-    ['Baris selisih (mismatch)', '', a.rows.length],
-    ['Akurasi baris', '', { t: 'n', v: +(a.accLine / 100).toFixed(4), z: '0.0%' }],
-    ['Qty CARE (sistem)', '', p.totExp || sum(a.rows, r => r.exp)],
-    ['Qty fisik terhitung', '', p.totCnt || sum(a.rows, r => r.cnt)],
-    ['Nilai stok CARE (Rp)', '', Math.round(p.cutoff)],
-    ['Barang plus — semua (Rp)', '', Math.round(a.vp)],
-    ['Barang minus — semua (Rp)', '', Math.round(a.vm)],
-    ['Selisih bersih — semua (Rp)', '', Math.round(a.net)],
-    ['Akurasi nilai (1 − |plus|+|minus| ÷ nilai CARE)', '', { t: 'n', v: +(a.accVal / 100).toFixed(4), z: '0.0%' }],
-    ['Selisih bersih masuk BA', '', Math.round(a.baNet)],
+    [C('Indikator', 5), C('', 5), C('Nilai', 4)],
+    [C('Sesi blind counting', 8), C('', 8), C(p.sessions, 10)],
+    [C('Baris SKU-bin dihitung', 8), C('', 8), C(p.lines, 10)],
+    [C('Baris sesuai (matched)', 8), C('', 8), C(p.matched, 10)],
+    [C('Baris selisih (mismatch)', 8), C('', 8), C(a.rows.length, 10)],
+    [C('Akurasi baris', 8), C('', 8), C(+(a.accLine / 100).toFixed(4), 16)],
+    [C('Qty CARE (sistem)', 8), C('', 8), C(p.totExp || sum(a.rows, r => r.exp), 10)],
+    [C('Qty fisik terhitung', 8), C('', 8), C(p.totCnt || sum(a.rows, r => r.cnt), 10)],
+    [C('Nilai stok CARE (Rp)', 8), C('', 8), C(Math.round(p.cutoff), 10)],
+    [C('Barang plus — semua (Rp)', 8), C('', 8), C(Math.round(a.vp), 10)],
+    [C('Barang minus — semua (Rp)', 8), C('', 8), C(Math.round(a.vm), 10)],
+    [C('Selisih bersih — semua (Rp)', 8), C('', 8), C(Math.round(a.net), 10)],
+    [C('Akurasi nilai (1 − |plus|+|minus| ÷ nilai CARE)', 8), C('', 8), C(+(a.accVal / 100).toFixed(4), 16)],
+    [C(baNoteLbl, 8), C('', 8), C(Math.round(a.baNet), 10)],
     [],
-    ['Kategori (MC Lv 4)', 'Baris selisih', 'Plus (pcs)', 'Plus (Rp)', 'Minus (pcs)', 'Minus (Rp)', 'Bersih (Rp)']
+    ['Kategori (MC Lv 4)', 'Baris selisih', 'Plus (pcs)', 'Plus (Rp)', 'Minus (pcs)', 'Minus (Rp)', 'Bersih (Rp)'].map(t => C(t, 4))
   ];
   const m3 = ['A1:G1', 'A2:G2'];
   for (let i = 4; i <= 17; i++) m3.push(`A${i}:B${i}`);
@@ -248,33 +477,33 @@ App.acts.bcExcel = () => {
   const cStart = s3.length + 1;
   catList.forEach(k => {
     const rn = s3.length + 1;
-    s3.push([k.cat, k.n, k.pq, Math.round(k.pv), k.mq, Math.round(k.mv), { t: 'n', f: `D${rn}+F${rn}` }]);
+    s3.push([C(k.cat, 8), C(k.n, 10), C(k.pq, 10), C(Math.round(k.pv), 10), C(k.mq, 10), C(Math.round(k.mv), 10), F(`D${rn}+F${rn}`, Math.round(k.net), 10)]);
   });
   const cEnd = s3.length;
   s3.push([
-    'TOTAL',
-    catList.length ? { t: 'n', f: `SUM(B${cStart}:B${cEnd})` } : 0,
-    catList.length ? { t: 'n', f: `SUM(C${cStart}:C${cEnd})` } : 0,
-    catList.length ? { t: 'n', f: `SUM(D${cStart}:D${cEnd})` } : 0,
-    catList.length ? { t: 'n', f: `SUM(E${cStart}:E${cEnd})` } : 0,
-    catList.length ? { t: 'n', f: `SUM(F${cStart}:F${cEnd})` } : 0,
-    catList.length ? { t: 'n', f: `SUM(G${cStart}:G${cEnd})` } : 0
+    C('TOTAL', 13),
+    catList.length ? F(`SUM(B${cStart}:B${cEnd})`, a.rows.length, 14) : C(0, 14),
+    catList.length ? F(`SUM(C${cStart}:C${cEnd})`, a.qp, 14) : C(0, 14),
+    catList.length ? F(`SUM(D${cStart}:D${cEnd})`, Math.round(a.vp), 14) : C(0, 14),
+    catList.length ? F(`SUM(E${cStart}:E${cEnd})`, a.qm, 14) : C(0, 14),
+    catList.length ? F(`SUM(F${cStart}:F${cEnd})`, Math.round(a.vm), 14) : C(0, 14),
+    catList.length ? F(`SUM(G${cStart}:G${cEnd})`, Math.round(a.net), 14) : C(0, 14)
   ]);
 
-  s3.push([], ['Status Issue', 'Baris', 'Plus (Rp)', 'Minus (Rp)', 'Bersih (Rp)', 'Masuk BA']);
+  s3.push([], ['Status Issue', 'Baris', 'Plus (Rp)', 'Minus (Rp)', 'Bersih (Rp)', 'Masuk BA'].map(t => C(t, 4)));
   const byIss = group(a.rows, r => (!r.iss || r.iss === '-') ? 'Belum ada status' : r.iss);
   for (const [iss, rs] of byIss) {
     const pv = sum(rs.filter(x => x.s > 0), x => x.diff), mv = sum(rs.filter(x => x.s < 0), x => x.diff);
     const inAny = rs.some(x => x.inBA) ? (rs.every(x => x.inBA) ? 'Ya' : 'Sebagian') : 'Tidak';
-    s3.push([iss, rs.length, Math.round(pv), Math.round(mv), Math.round(pv + mv), inAny]);
+    s3.push([C(iss, 8), C(rs.length, 10), C(Math.round(pv), 10), C(Math.round(mv), 10), C(Math.round(pv + mv), 10), C(inAny, 9)]);
   }
 
-  exportXlsx([
-    { name: `BA BC ${pr.upper}`, rows: s1, widths: [5, 16, 36, 8, 8, 9, 14, 24, 14], merges: m1 },
-    { name: 'Rincian', rows: s2, widths: [5, 13, 18, 14, 18, 15, 34, 8, 8, 9, 14, 8, 13, 12, 10, 26], merges: m2, autofilter: sortedR.length ? `A3:P${r2End}` : undefined },
-    { name: 'Ringkasan', rows: s3, widths: [28, 14, 14, 14, 14, 14, 14], merges: m3 }
+  bcExportStyledXlsx([
+    { name: `BA BC ${pr.upper}`, rows: s1, widths: [5, 16, 36, 8, 8, 9, 14, 24, 14], merges: m1, heights: h1, fitA4: true },
+    { name: 'Rincian', rows: s2, widths: [5, 13, 18, 14, 18, 15, 34, 8, 8, 9, 14, 8, 13, 12, 10, 26], merges: m2, autofilter: sortedR.length ? `A3:P${r2End}` : undefined, freeze: 3, heights: { 3: 24 } },
+    { name: 'Ringkasan', rows: s3, widths: [28, 14, 14, 14, 14, 14, 14], merges: m3, heights: { 4: 22, 19: 22 } }
   ], `BA-BC_${pr.upper.replace(/\s+/g, '-')}_${p.id}.xlsx`);
-  toast('File Excel BA (3 sheet) diunduh');
+  toast('File Excel BA (3 sheet berformat) diunduh');
 };
 
 /* ---------- Cetak BA A4 sesuai template resmi REG-FRM-35 ---------- */
@@ -310,7 +539,7 @@ App.acts.bcPrint = () => {
       <tr><td style="border:none;width:24%;padding:2px 0">Perihal berita acara:</td><td style="border:none;padding:2px 0">${isAkhir ? '☐' : '☑'} &nbsp;Selisih stock di bulan berjalan</td></tr>
       <tr><td style="border:none;padding:2px 0"></td><td style="border:none;padding:2px 0">${isAkhir ? '☑' : '☐'} &nbsp;Penyelesaian selisih stock (akhir periode)</td></tr>
     </table>
-    <p style="margin:10px 0 4px;text-align:justify">Pada hari ini ${fdl(dt)} terdapat selisih stock pada pelaksanaan blind counting <b>${esc(storeName)}</b> periode ${esc(pr.label)} (${esc(pr.span)}) dengan nominal selisih bersih mencapai <b>${rpBA(a.baNet)}</b>, terdiri dari barang plus ${fmt(a.baQp)} pcs senilai ${rpBA(a.baVp)} dan barang minus ${fmt(Math.abs(a.baQm))} pcs senilai ${rpBA(a.baVm)}.</p>
+    <p style="margin:10px 0 4px;text-align:justify">Pada hari ini ${HARI[dObj.getDay()]}, tanggal ${dObj.getDate()} ${BLN[dObj.getMonth()]} ${dObj.getFullYear()} terdapat selisih stock pada pelaksanaan blind counting <b>${esc(storeName)}</b> periode ${esc(pr.label)} (${esc(pr.span)}) dengan nominal selisih bersih mencapai <b>${rpBA(a.baNet)}</b>, terdiri dari barang plus ${fmt(a.baQp)} pcs senilai ${rpBA(a.baVp)} dan barang minus ${fmt(Math.abs(a.baQm))} pcs senilai ${rpBA(a.baVm)}.</p>
     <p style="margin:0 0 8px">Adapun detail selisih stock tersebut serta keterangan penyebab/penyelesaian selisih stock adalah sebagai berikut:</p>
     <table>
       <thead>
@@ -330,8 +559,8 @@ App.acts.bcPrint = () => {
     <div class="sig4">
       <div>Dibuat oleh<span class="sp"></span><b>(${esc((c.head || '____________________').toUpperCase())})</b><br>Store Head</div>
       <div>Diperiksa oleh<span class="sp"></span><b>(${esc(c.mgr ? c.mgr.toUpperCase() : '____________________')})</b><br>Head of Branch</div>
-      <div>Disetujui oleh**<span class="sp"></span><b>(____________________)</b><br>Head of Regional Dept.</div>
-      <div>&nbsp;<span class="sp"></span><b>(____________________)</b><br>Deputy Head of Retail &amp; Sales Div.</div>
+      <div>Disetujui oleh**<span class="sp"></span><b>(${esc(c.regHead ? c.regHead.toUpperCase() : '____________________')})</b><br>Head of Regional Dept.</div>
+      <div>&nbsp;<span class="sp"></span><b>(${esc(c.depHead ? c.depHead.toUpperCase() : '____________________')})</b><br>Deputy Head of Retail &amp; Sales Div.</div>
     </div>
     <div class="fn">
       <div>* Penyebab selisih diisi untuk Berita Acara selisih stock di bulan berjalan. Penyelesaian selisih diisi untuk Berita Acara penyelesaian selisih stock (akhir periode)</div>
